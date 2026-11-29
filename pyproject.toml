@@ -39,6 +39,9 @@ markers = ["gpu: needs a real GPU (metal, cuda or opencl)"]
 branch = true
 source = ["unipram"]
 
+[tool.coverage.report]
+fail_under = 100
+
 [tool.mypy]
 strict = true
 python_version = "3.12"
