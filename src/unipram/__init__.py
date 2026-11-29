@@ -16,6 +16,7 @@ from unipram.language import (
     PramSyntaxError,
     StepPrinter,
     StepReport,
+    explain,
 )
 from unipram.machine import NIL, PRAM, PramArray, Step
 from unipram.machines import MachineFactory, machine_factories
@@ -82,6 +83,7 @@ __all__ = [
     "Viewer",
     "WriteConflict",
     "WritePolicy",
+    "explain",
     "machine_factories",
     "wait_for_enter",
 ]

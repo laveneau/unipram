@@ -210,8 +210,8 @@ Il contient aussi :
 - les affectations `=`, `+=`, `*=`... d'une seule variable ou d'une seule case.
 
 Le reste de Python est refusé avec le numéro de la ligne : listes, `print`,
-`import`, `break`... Les textes ne servent que de commentaires. Certains messages
-de syntaxe viennent de Python et sont en anglais.
+`import`, `break`... Les textes ne servent que de commentaires. Quelques messages
+de syntaxe, plus rares, viennent de Python et sont en anglais.
 
 ## Et l'écriture en Python ?
 

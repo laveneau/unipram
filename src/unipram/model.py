@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import Any, ClassVar
 
 __all__ = ["AccessViolation", "Model"]
 
@@ -41,8 +41,14 @@ Model.CRCW = Model("CRCW", concurrent_reads=True, concurrent_writes=True)
 
 
 class AccessViolation(RuntimeError):
-    """Levée quand un pas ne respecte pas le modèle ; ``culprits`` : les PE responsables."""
+    """Levée quand un pas ne respecte pas le modèle.
 
-    def __init__(self, message: str, culprits: Iterable[int] = ()) -> None:
+    :param culprits: les PE responsables.
+    """
+
+    #: dans le langage du cours, la ligne fautive
+    line: int | None = None
+
+    def __init__(self, message: str, culprits: Iterable[Any] = ()) -> None:
         super().__init__(message)
         self.culprits = tuple(sorted(culprits))

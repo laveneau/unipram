@@ -59,6 +59,17 @@ _UNARY: dict[type[ast.AST], Callable[[Any], Any]] = {
 }
 
 
+#: un extrait des messages de Python ; le premier qui convient est choisi
+_MESSAGES = {
+    "Maybe you meant '=='": "une comparaison s'écrit avec ==",
+    "expected ':'": "il manque « : » à la fin de la ligne",
+    "expected an indented block": "il faut décaler ce bloc vers la droite",
+    "unexpected indent": "cette ligne est trop décalée vers la droite",
+    "unindent does not match": "cette ligne n'est alignée avec aucun bloc",
+    "inconsistent use of tabs": "ne mélangez pas les tabulations et les espaces",
+    "invalid syntax": "cette ligne n'est pas correcte",
+}
+
 #: les fonctions réservées à un endroit précis
 _MISPLACED = {
     "array": "un tableau se crée sur sa propre ligne : T = array(taille)",
@@ -76,7 +87,7 @@ def parse(source: str, environment: Mapping[str, Symbol]) -> dict[str, Procedure
     try:
         module = ast.parse(_lowercase_parallel(source))
     except SyntaxError as error:
-        raise PramSyntaxError(error.lineno or 1, error.msg) from error
+        raise PramSyntaxError(error.lineno or 1, _in_french(error.msg)) from error
     except tokenize.TokenError as error:
         raise PramSyntaxError(error.args[1][0], "parenthèse ou texte pas fermé") from error
     procedures: dict[str, Procedure] = {}
@@ -91,6 +102,12 @@ def parse(source: str, environment: Mapping[str, Symbol]) -> dict[str, Procedure
         raise PramSyntaxError(1, "il n'y a aucun algorithme : def nom(paramètres):")
     shared.update(procedures)  # une procédure peut en appeler une autre, écrite plus bas
     return procedures
+
+
+def _in_french(message: str) -> str:
+    """Les messages de Python les plus courants, en français ; les autres ne changent pas."""
+    return next((french for english, french in _MESSAGES.items()
+                 if english in message), message)
 
 
 def _lowercase_parallel(source: str) -> str:

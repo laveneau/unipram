@@ -10,6 +10,7 @@ from unipram import (
     LanguageObserver,
     Model,
     PramRuntimeError,
+    explain,
 )
 
 
@@ -164,8 +165,17 @@ def test_a_private_variable_hides_nothing_after_the_loop():
 
 
 def test_a_private_variable_disappears_after_the_loop():
-    with pytest.raises(PramRuntimeError, match="ligne 4 : t n'a pas encore de valeur"):
+    with pytest.raises(PramRuntimeError, match="ligne 4 : t n'existe plus : créée dans une "
+                                               "boucle parallèle, elle était privée"):
         result_of("for i in range(len(X)) in parallel:", "    t = X[i]", "return t")
+
+
+def test_the_next_loop_does_not_see_it_either():
+    loop = "for i in range(len(X)) in parallel:"
+    with pytest.raises(PramRuntimeError, match="ligne 5 : PE 0 : t n'existe plus"):
+        result_of(loop, "    t = X[i]", loop, "    X[i] = t")
+    assert result_of(loop, "    t = 1", loop, "    t = 2", "    X[i] = t").result is None
+    assert result_of(loop, "    t = 1", "t = 2", "return t").result == 2
 
 
 def test_a_pe_can_have_a_private_array():
@@ -388,6 +398,23 @@ def test_an_algorithm_is_read_from_a_file(tmp_path):
     path.write_text("# été\ndef f(X):\n    return len(X)\n", encoding="utf-8")
     assert Algorithm.read(path).run([1, 2]).result == 2
     assert Algorithm.read(str(path)).source.startswith("# été")
+
+
+@pytest.mark.parametrize("lines, empty", [
+    (["pass"], True), (['"""À écrire."""', "# rien", "pass"], True),
+    (["return"], False), (["pass", "X[0] = 1"], False),
+])
+def test_an_algorithm_to_write_is_empty(lines, empty):
+    assert body(*lines).is_empty is empty
+
+
+def test_explain_shows_the_wrong_line():
+    source = "def f(X):\n    for i in range(2) in parallel:\n        X[0] = i\n"
+    with pytest.raises(AccessViolation) as caught:
+        Algorithm(source).run([1])
+    assert explain(caught.value, source).endswith(" (0, 1)\n    X[0] = i")
+    assert "\n" not in explain(caught.value, "")
+    assert explain(AccessViolation("violation"), source) == "violation"
 
 
 def test_an_algorithm_can_be_run_twice():

@@ -169,6 +169,11 @@ class Interval(Expression):
 class Statement(ABC):
     line: int
 
+    @property
+    def is_empty(self) -> bool:
+        """Cette instruction ne fait-elle rien ?"""
+        return False
+
     @abstractmethod
     def execute(self, machine: Machine, team: Team) -> None:
         """Fait exécuter l'instruction par les PE de ``team``."""
@@ -180,6 +185,10 @@ class Block:
 
     statements: Sequence[Statement]
 
+    @property
+    def is_empty(self) -> bool:
+        return all(statement.is_empty for statement in self.statements)
+
     def execute(self, machine: Machine, team: Team) -> None:
         if team.processors:
             for statement in self.statements:
@@ -189,6 +198,10 @@ class Block:
 @dataclass(frozen=True)
 class Pass(Statement):
     """``pass``, ou un texte seul : ne coûte rien."""
+
+    @property
+    def is_empty(self) -> bool:
+        return True
 
     def execute(self, machine: Machine, team: Team) -> None:
         pass
@@ -263,7 +276,9 @@ class Parallel(Statement):
     def execute(self, machine: Machine, team: Team) -> None:
         numbers = product(*(machine.evaluate_once(self.line, team, values.evaluate)
                             for values in self.ranges))
-        self.body.execute(machine, team.spread(self.variables, numbers))
+        workers = team.spread(self.variables, numbers)
+        self.body.execute(machine, workers)
+        team.join(workers)
 
 
 @dataclass(frozen=True)
@@ -391,6 +406,11 @@ class Procedure(Function):
         self.parameters = parameters
         self._body = body
         self._environment = environment
+
+    @property
+    def is_empty(self) -> bool:
+        """Ne contient-elle que ``pass`` et des textes ?"""
+        return self._body.is_empty
 
     def __call__(self, *arguments: Any) -> Any:
         raise LookupError(f"{self.name} est une procédure : appelez-la seule, sur sa propre "

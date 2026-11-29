@@ -57,11 +57,12 @@ class Symbol(ABC):
 class Names:
     """Ce que voit un PE : ce qui est à lui, puis ce que contient ``outer``."""
 
-    __slots__ = ("_outer", "_own")
+    __slots__ = ("_lost", "_outer", "_own")
 
     def __init__(self, own: dict[str, Symbol], outer: Names | None = None) -> None:
         self._own = own
         self._outer = outer
+        self._lost: frozenset[str] = frozenset()
 
     def find(self, name: str) -> Symbol | None:
         """Ce que désigne ce nom, ou ``None``."""
@@ -73,6 +74,17 @@ class Names:
     def bind(self, name: str, found: Symbol) -> None:
         """Ce nom désigne maintenant ``found``, sans changer ``outer``."""
         self._own[name] = found
+
+    def forget(self, inner: Names) -> None:
+        """Retient les noms qui n'existaient que dans ``inner``, pour :meth:`missing`."""
+        self._lost = self._lost.union(inner._own)
+
+    def missing(self, name: str) -> str:
+        """Le message pour un nom qui ne désigne rien."""
+        if name in self._lost:
+            return (f"{name} n'existe plus : créée dans une boucle parallèle, elle était "
+                    "privée. Pour la partager, créez-la avant la boucle")
+        return self._outer.missing(name) if self._outer else f"{name} n'a pas encore de valeur"
 
 
 class Store(Symbol):

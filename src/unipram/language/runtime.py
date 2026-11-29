@@ -60,6 +60,12 @@ class Team:
                                         Names(private, master.names)))
         return Team(processors, parallel=True)
 
+    def join(self, finished: Team) -> None:
+        """La fin d'une boucle parallèle : les noms privés de ses PE disparaissent."""
+        (master,) = self.processors
+        for processor in finished.processors:
+            master.names.forget(processor.names)
+
     def only(self, active: Iterable[Processor]) -> Team:
         """Les mêmes PE, dont seuls ``active`` restent actifs."""
         return replace(self, processors=tuple(active))
@@ -176,7 +182,7 @@ class Scope:
     def _find(self, name: str) -> Symbol:
         found = self._names.find(name)
         if found is None:
-            raise LookupError(f"{name} n'a pas encore de valeur")
+            raise LookupError(self._names.missing(name))
         return found
 
 
@@ -288,6 +294,7 @@ class Machine:
             values = self._referee.decide(report.readers(), report.written(), where)
         except AccessViolation as violation:
             self._fail(report, violation.culprits)
+            violation.line = report.line
             raise
         for cell, value in values.items():
             report.changes[cell] = (cell.value, value)

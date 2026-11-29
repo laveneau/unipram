@@ -61,7 +61,7 @@ def test_the_model_and_the_writes_can_be_chosen(tmp_path, capsys):
                              "        top = X[i]\n    return top\n")
     assert main([path, "[3, 9, 4]"]) == 1
     assert capsys.readouterr().out == (f"{path} : EREW violé au pas 2 (ligne 4) : la case top "
-                                       "est écrite par 3 PE (0, 1, 2)\n")
+                                       "est écrite par 3 PE (0, 1, 2)\n    top = X[i]\n")
     assert main([path, "[3, 9, 4]", "--model", "CRCW", "--writes", "max"]) == 0
     assert "résultat : 9\n" in capsys.readouterr().out
     assert main([path, "[3, 9, 4]", "--model", "CRCW", "--writes", "consistant"]) == 1
@@ -85,7 +85,7 @@ def test_a_syntax_error_is_printed(tmp_path, capsys):
     path = written(tmp_path, "def f(X):\n    X[0] = [1]\n")
     assert main([path, "[1]"]) == 1
     assert capsys.readouterr().out == (f"{path} : ligne 2 : « [1] » n'existe pas dans ce "
-                                       "langage\n")
+                                       "langage\n    X[0] = [1]\n")
 
 
 def test_an_endless_loop_is_stopped(tmp_path, capsys):

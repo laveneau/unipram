@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from unipram.language import Algorithm, LanguageObserver, StepPrinter
-from unipram.language.errors import PramRuntimeError, PramSyntaxError
+from unipram.language.errors import PramRuntimeError, PramSyntaxError, explain
 from unipram.model import AccessViolation, Model
 from unipram.trace import wait_for_enter
 from unipram.writes import ArbitraryWrite, ConsistentWrite, MergeWrite, WritePolicy
@@ -37,8 +37,10 @@ def main(arguments: Sequence[str] | None = None) -> int:
     """Exécute la commande ; retourne 0 si tout va bien, 1 si l'algorithme a une erreur."""
     parser = _parser()
     options = parser.parse_args(arguments)
+    source = ""
     try:
-        algorithm = Algorithm.read(options.algorithm)
+        source = options.algorithm.read_text(encoding="utf-8")
+        algorithm = Algorithm(source)
         outcome = algorithm.run(*options.arguments, model=_MODELS[options.model],
                                 writes=_WRITES[options.writes],
                                 observers=_observers(algorithm, options),
@@ -46,7 +48,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     except (OSError, UnicodeDecodeError, TypeError) as error:  # fichier, nombre d'arguments
         parser.error(str(error))
     except (PramSyntaxError, PramRuntimeError, AccessViolation) as error:
-        print(f"{options.algorithm} : {error}")
+        print(f"{options.algorithm} : {explain(error, source)}")
         return 1
     for name, values in outcome.arrays.items():
         print(f"{name} = {values}")

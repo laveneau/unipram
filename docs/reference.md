@@ -18,6 +18,8 @@ instruction, et `MachineFactory` celui d'une fonction qui crée une machine.
 
 ::: unipram.language.errors.PramRuntimeError
 
+::: unipram.language.errors.explain
+
 ::: unipram.language.trace.StepPrinter
 
 ::: unipram.language.runtime.LanguageObserver

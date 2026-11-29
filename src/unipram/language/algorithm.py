@@ -47,7 +47,13 @@ class Algorithm:
 
     @property
     def main(self) -> Procedure:
+        """La dernière procédure du texte."""
         return list(self.procedures.values())[-1]
+
+    @property
+    def is_empty(self) -> bool:
+        """L'algorithme reste-t-il à écrire (seulement ``pass`` et des textes) ?"""
+        return self.main.is_empty
 
     def run(self, *arguments: Any, model: Model = Model.EREW,
             writes: WritePolicy | None = None, observers: Iterable[LanguageObserver] = (),
