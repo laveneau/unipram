@@ -10,9 +10,8 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 
-import numpy as np
-
 from unipram.accesses import Access
+from unipram.display import CellTable, shorten, text_of
 from unipram.observers import StepRecord
 
 __all__ = ["NoTrace", "TraceView", "Viewer", "wait_for_enter"]
@@ -49,7 +48,7 @@ class TraceView(Viewer):
                  max_cells: int = 16, max_pe: int = 8) -> None:
         self.say = say
         self.pause = pause
-        self.max_cells = max_cells
+        self.tables = CellTable(max_cells)
         self.max_pe = max_pe
 
     def show(self, records: Sequence[StepRecord]) -> None:
@@ -75,9 +74,7 @@ class TraceView(Viewer):
         processors, culprits = record.log.processors, record.culprits
         if culprits:
             return [*culprits[:self.max_pe], *([None] if culprits[self.max_pe:] else [])]
-        if processors <= self.max_pe:
-            return list(range(processors))
-        return [*range(self.max_pe - 1), None, processors - 1]
+        return shorten(range(processors), self.max_pe)
 
     def _describe(self, record: StepRecord, pe: int) -> str:
         parts = []
@@ -89,44 +86,12 @@ class TraceView(Viewer):
         return f"PE {pe} : {' ; '.join(parts) or 'aucun accès à la mémoire'}"
 
     def _table(self, label: str, record: StepRecord) -> list[str]:
-        """Les indices, puis le tableau avant et après ; les cases modifiées sont [entourées]."""
-        before = record.before[label]
-        indices = self._chosen_cells(before.size)
-        rows = [("case", [".." if i is None else str(i) for i in indices])]
         written = {access.cell.index for access in record.log.writes
                    if record.labels[access.cell.array] == label}
-        changed: set[int] = set()
-        if written and record.after is not None:
-            after = record.after[label]
-            changed = {i for i in written if before[i] != after[i]}
-            rows += [(f"{label} avant", self._cells(before, indices, set())),
-                     (f"{label} après", self._cells(after, indices, changed))]
-        else:
-            rows.append((label, self._cells(before, indices, set())))
-        widths = [max(len(cells[k]) for _, cells in rows) for k in range(len(indices))]
-        title = max(len(name) for name, _ in rows)
-        lines = [f"{name:<{title}} | " + " ".join(f"{cell:>{width}}" for cell, width
-                                                  in zip(cells, widths, strict=True))
-                 for name, cells in rows]
-        hidden = len(changed - set(indices))
-        return lines + ([f"({hidden} autres cases modifiées)"] if hidden else [])
-
-    def _chosen_cells(self, size: int) -> list[int | None]:
-        if size <= self.max_cells:
-            return list(range(size))
-        half = self.max_cells // 2
-        return [*range(half), None, *range(size - half + 1, size)]
-
-    @staticmethod
-    def _cells(values: np.ndarray, indices: list[int | None], marked: set[int]) -> list[str]:
-        return [".." if i is None else f"[{_text(values[i])}]" if i in marked
-                else f" {_text(values[i])} " for i in indices]
+        after = None if record.after is None else record.after[label]
+        return self.tables.lines(label, record.before[label], after, written)
 
 
 def _describe_access(record: StepRecord, access: Access) -> str:
     label = record.labels[access.cell.array]
-    return f"{label}[{access.cell.index}] = {_text(access.value)}"
-
-
-def _text(value: object) -> str:
-    return f"{value:.4g}" if isinstance(value, (float, np.floating)) else str(value)
+    return f"{label}[{access.cell.index}] = {text_of(access.value)}"

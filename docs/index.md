@@ -1,8 +1,15 @@
 # unipram
 
 `unipram` sert à **apprendre l'algorithmique parallèle** sur le modèle PRAM
-(*Parallel Random Access Machine*). Vous écrivez un algorithme une seule fois, en
-Python, puis vous l'exécutez sur trois machines :
+(*Parallel Random Access Machine*). Il y a deux façons d'écrire un algorithme :
+
+1. **dans [le langage du cours](langage.md)**, proche de Python, avec
+   `for i in range(n) IN PARALLEL:`. Une PRAM idéale exécute une instruction à la
+   fois, vérifie chaque accès et peut tout afficher pas à pas ;
+2. **en Python**, avec une fonction par pas, pour l'exécuter aussi sur des threads
+   ou un GPU.
+
+La suite de cette page présente la seconde. Elle utilise trois machines :
 
 | Machine | Rôle |
 |---|---|
@@ -24,7 +31,7 @@ python -m pip install unipram
 Cette commande installe seulement `unipram` et NumPy. Elle suffit pour le
 simulateur et les threads. Pour un GPU, voir [Threads et GPU](machines.md#gpu).
 
-## Premier exemple
+## Premier exemple en Python
 
 Cet algorithme cherche le maximum d'un tableau. Enregistrez-le dans un fichier,
 puis lancez-le.
@@ -62,6 +69,7 @@ Le programme ne dépend pas de la machine : `maximum` fonctionne aussi avec
 
 ## Et ensuite ?
 
-1. [Écrire un programme](programme.md) : les règles d'une instruction.
-2. [Vérifier et corriger](verifier.md) : les modèles, et les messages d'erreur.
-3. [Mesurer et observer](observer.md) : les coûts, et l'exécution pas à pas.
+1. [Le langage du cours](langage.md) : tout ce qu'il faut pour les TP sur la PRAM.
+2. [Écrire un programme Python](programme.md) : les règles d'une instruction.
+3. [Vérifier et corriger](verifier.md) : les modèles, et les messages d'erreur.
+4. [Mesurer et observer](observer.md) : les coûts, et l'exécution pas à pas.

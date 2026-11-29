@@ -3,7 +3,7 @@
 #   python -m mkdocs serve            # http://127.0.0.1:8000
 #   python -m mkdocs build --strict   # dans site/, comme l'intégration continue
 site_name: unipram
-site_description: Écrire un algorithme PRAM une seule fois, le vérifier, puis l'exécuter sur des threads ou un GPU
+site_description: Écrire un algorithme PRAM, le vérifier pas à pas, et l'exécuter sur une machine idéale, des threads ou un GPU
 site_url: https://laveneau.github.io/unipram/
 repo_url: https://github.com/laveneau/unipram
 repo_name: laveneau/unipram
@@ -11,7 +11,8 @@ edit_uri: ""
 
 nav:
   - Accueil: index.md
-  - Écrire un programme: programme.md
+  - Le langage du cours: langage.md
+  - Écrire un programme Python: programme.md
   - Vérifier et corriger: verifier.md
   - Mesurer et observer: observer.md
   - Threads et GPU: machines.md

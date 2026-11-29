@@ -6,6 +6,24 @@ Tous ces noms s'importent depuis `unipram`, par exemple
 La constante `NIL` vaut -1 et représente une case vide. `Step` est le type d'une
 instruction, et `MachineFactory` celui d'une fonction qui crée une machine.
 
+## Le langage du cours
+
+::: unipram.language.algorithm.Algorithm
+
+::: unipram.language.algorithm.Outcome
+
+::: unipram.language.runtime.Costs
+
+::: unipram.language.errors.PramSyntaxError
+
+::: unipram.language.errors.PramRuntimeError
+
+::: unipram.language.trace.StepPrinter
+
+::: unipram.language.runtime.LanguageObserver
+
+::: unipram.language.runtime.StepReport
+
 ## Machines
 
 ::: unipram.machine.PRAM

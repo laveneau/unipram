@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Hashable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
@@ -122,27 +122,38 @@ class Referee:
 
         :raises AccessViolation: si le pas ne respecte pas le modèle.
         """
-        written = log.written_values()
-        if not self.model.concurrent_writes:
-            self._check_exclusive(written, "écrite", log)
-        if not self.model.concurrent_reads:
-            self._check_exclusive(log.readers(), "lue", log)
-        return {cell: self._resolve(cell, values, log) for cell, values in written.items()}
+        values = self.decide(log.readers(), log.written_values(), f"pas {log.number}")
+        # une fusion peut dépasser la capacité du type
+        return {cell: cell.array.dtype.type(value) for cell, value in values.items()}
 
-    def _check_exclusive(self, users: Mapping[Cell, Iterable[int]], verb: str,
-                         log: StepLog) -> None:
+    def decide[C: Hashable](self, readers: Mapping[C, Iterable[Any]],
+                            written: Mapping[C, Mapping[Any, Any]], where: str) -> dict[C, Any]:
+        """La valeur de chaque case écrite, quelle que soit la sorte de case.
+
+        :param readers: les PE qui lisent chaque case.
+        :param written: la valeur écrite par chaque PE dans chaque case.
+        :param where: l'endroit, pour les messages d'erreur (« pas 3 »).
+        :raises AccessViolation: si ces accès ne respectent pas le modèle.
+        """
+        if not self.model.concurrent_writes:
+            self._check_exclusive(written, "écrite", where)
+        if not self.model.concurrent_reads:
+            self._check_exclusive(readers, "lue", where)
+        return {cell: self._resolve(cell, values, where) for cell, values in written.items()}
+
+    def _check_exclusive(self, users: Mapping[Any, Iterable[Any]], verb: str,
+                         where: str) -> None:
         for cell, pes in users.items():
             culprits = sorted(pes)
             if len(culprits) > 1:
                 listed = ", ".join(map(str, culprits[:8])) + (", ..." if culprits[8:] else "")
                 raise AccessViolation(
-                    f"{self.model.name} violé au pas {log.number} : la case {cell} "
+                    f"{self.model.name} violé au {where} : la case {cell} "
                     f"est {verb} par {len(culprits)} PE ({listed})", culprits)
 
-    def _resolve(self, cell: Cell, values: Mapping[int, Any], log: StepLog) -> Any:
+    def _resolve(self, cell: object, values: Mapping[Any, Any], where: str) -> Any:
         try:
-            value = self.writes.resolve([values[pe] for pe in sorted(values)])
+            return self.writes.resolve([values[pe] for pe in sorted(values)])
         except WriteConflict as conflict:
-            raise AccessViolation(f"pas {log.number}, case {cell} : {conflict}",
+            raise AccessViolation(f"{where}, case {cell} : {conflict}",
                                   values) from conflict
-        return cell.array.dtype.type(value)  # une fusion peut dépasser la capacité du type

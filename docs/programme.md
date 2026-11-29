@@ -1,6 +1,8 @@
-# Écrire un programme
+# Écrire un programme Python
 
-Un algorithme PRAM s'écrit en deux parties.
+Pour un algorithme dans [le langage du cours](langage.md), cette page ne sert pas.
+
+En Python, un algorithme PRAM s'écrit en deux parties.
 
 - Une **instruction** est une fonction `step(pe, ...)`. Elle décrit ce que fait le
   PE numéro `pe` pendant **un pas**.
@@ -120,7 +122,7 @@ print(machine.read(t))
     Une instruction peut aussi utiliser une variable qui change entre deux pas.
     Mais sur les threads et le GPU, son code est alors reconstruit à chaque
     changement, ce qui est lent. Passez plutôt cette valeur en argument, comme
-    `jump` dans [le premier exemple](index.md#premier-exemple).
+    `jump` dans [le premier exemple](index.md#premier-exemple-en-python).
 
 Pour utiliser aussi un GPU, n'employez dans une instruction que ce qu'un noyau
 accepte : des nombres, des calculs, `if`, `while`, `for i in range(...)`, `min`,

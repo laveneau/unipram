@@ -1,11 +1,22 @@
-"""Des algorithmes PRAM portables : simulateur vérificateur, threads, GPU.
+"""Des algorithmes PRAM, vérifiés par un simulateur.
 
-Voir ``unipram.machine`` pour la façon d'écrire un algorithme.
+On les écrit dans le langage du cours (``unipram.language``), ou en Python pour les
+exécuter aussi sur des threads ou un GPU (``unipram.machine``).
 """
 
 from typing import TYPE_CHECKING, Any
 
 from unipram.accesses import Access, Cell, StepLog
+from unipram.language import (
+    Algorithm,
+    Costs,
+    LanguageObserver,
+    Outcome,
+    PramRuntimeError,
+    PramSyntaxError,
+    StepPrinter,
+    StepReport,
+)
 from unipram.machine import NIL, PRAM, PramArray, Step
 from unipram.machines import MachineFactory, machine_factories
 from unipram.model import AccessViolation, Model
@@ -32,7 +43,7 @@ from unipram.writes import (
 if TYPE_CHECKING:
     from unipram.gpu import GpuPRAM as GpuPRAM
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 # sans GpuPRAM : "from unipram import *" doit fonctionner sans unigpu
 __all__ = [
@@ -40,21 +51,29 @@ __all__ = [
     "PRAM",
     "Access",
     "AccessViolation",
+    "Algorithm",
     "ArbitraryWrite",
     "Cell",
     "ConsistentWrite",
+    "Costs",
     "Failure",
     "FailureRecorder",
+    "LanguageObserver",
     "MachineFactory",
     "MergeWrite",
     "Model",
     "NoTrace",
+    "Outcome",
     "PramArray",
+    "PramRuntimeError",
+    "PramSyntaxError",
     "SimulatedPRAM",
     "Step",
     "StepLog",
     "StepObserver",
+    "StepPrinter",
     "StepRecord",
+    "StepReport",
     "StepStatistics",
     "StepStats",
     "ThreadedPRAM",

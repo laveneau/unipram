@@ -34,4 +34,4 @@ def test_examples_print_what_the_page_says(page, tmp_path, capsys):
 def test_every_public_name_is_in_the_reference():
     reference = (DOCS / "reference.md").read_text(encoding="utf-8")
     for name in [*unipram.__all__, "GpuPRAM"]:
-        assert re.search(rf"(::: unipram\.\w+\.{name}$|`{name}`)", reference, re.MULTILINE), name
+        assert re.search(rf"(::: unipram(\.\w+)+\.{name}$|`{name}`)", reference, re.MULTILINE), name
