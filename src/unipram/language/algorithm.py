@@ -1,4 +1,4 @@
-"""Lire un algorithme écrit dans le langage du cours, et l'exécuter sur une PRAM idéale."""
+"""Read an algorithm written in the PRAM language, and run it on an ideal PRAM."""
 
 from __future__ import annotations
 
@@ -27,13 +27,13 @@ _BUILTINS: dict[str, Symbol] = {
     "abs": Operation("abs", abs), "len": Length(),
     "max": Operation("max", max), "min": Operation("min", min)}
 
-#: Les exécutions partagent le code compilé.
+#: All runs share the compiled code.
 _ENGINE = Accelerator()
 
 
 @dataclass(frozen=True)
 class Outcome:
-    """Le résultat d'une exécution : la valeur de ``return``, les tableaux et les coûts."""
+    """The outcome of a run: the returned value, the arrays and the costs."""
 
     result: Any
     arrays: dict[str, list[Any]]
@@ -41,7 +41,7 @@ class Outcome:
 
 
 class Algorithm:
-    """Les procédures d'un texte ; la dernière est l'algorithme à lancer."""
+    """The procedures of a text; the last one is the algorithm to run."""
 
     def __init__(self, source: str) -> None:
         self.source = source
@@ -49,36 +49,36 @@ class Algorithm:
 
     @classmethod
     def read(cls, path: str | Path) -> Algorithm:
-        """L'algorithme écrit dans un fichier."""
+        """The algorithm written in a file."""
         return cls(Path(path).read_text(encoding="utf-8-sig"))
 
     @property
     def main(self) -> Procedure:
-        """La dernière procédure du texte."""
+        """The last procedure of the text."""
         return list(self.procedures.values())[-1]
 
     @property
     def is_empty(self) -> bool:
-        """L'algorithme reste-t-il à écrire (seulement ``pass`` et des textes) ?"""
+        """Is the algorithm still to be written (only ``pass`` and texts)?"""
         return self.main.is_empty
 
     def run(self, *arguments: Any, model: Model = Model.EREW,
             writes: WritePolicy | None = None, observers: Iterable[LanguageObserver] = (),
             max_steps: int = 1_000_000, engine: Engine = _ENGINE) -> Outcome:
-        """Exécute l'algorithme.
+        """Run the algorithm.
 
-        :param arguments: un par paramètre ; une liste ou un tableau NumPy devient un
-            tableau partagé, une fonction devient une opération.
-        :param max_steps: arrête une boucle infinie.
-        :param engine: accélère les grands calculs, sans changer les résultats ;
-            ``NoAccelerator()`` interprète tout.
-        :raises AccessViolation: si un pas ne respecte pas ``model``.
-        :raises PramRuntimeError: si une instruction ne peut pas être exécutée.
+        :param arguments: one per parameter; a list or a NumPy array becomes a shared
+            array, and a function becomes an operation.
+        :param max_steps: stops an infinite loop.
+        :param engine: speeds up large runs, without changing the results;
+            ``NoAccelerator()`` interprets everything.
+        :raises AccessViolation: if a step does not respect ``model``.
+        :raises PramRuntimeError: if a statement cannot be run.
         """
         main = self.main
         if len(arguments) != len(main.parameters):
-            raise TypeError(f"{main.name} attend {len(main.parameters)} argument(s) "
-                            f"({', '.join(main.parameters)}), {len(arguments)} reçu(s)")
+            raise TypeError(f"{main.name} expects {len(main.parameters)} argument(s) "
+                            f"({', '.join(main.parameters)}), got {len(arguments)}")
         values = [_share(name, value)
                   for name, value in zip(main.parameters, arguments, strict=True)]
         referee = Referee(model, writes or ArbitraryWrite())
@@ -94,7 +94,7 @@ def _share(name: str, value: Any) -> Symbol:
     if isinstance(value, np.ndarray) and value.ndim:
         return Array(name, from_array(value))
     if isinstance(value, (np.ndarray, np.generic)):
-        value = value.tolist()  # un nombre Python, qui ne déborde pas
+        value = value.tolist()  # a Python number, which does not overflow
     if isinstance(value, (list, tuple)):
         return Array(name, ListCells(value))
     if isinstance(value, Algorithm):

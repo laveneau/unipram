@@ -1,20 +1,20 @@
-"""Réécriture d'une instruction PRAM pour une machine asynchrone (threads, GPU).
+"""Rewrite a PRAM instruction for an asynchronous machine (threads, GPU).
 
-Sur la PRAM, un pas est synchrone : toutes les lectures voient la mémoire telle
-qu'elle était au début du pas, et les écritures n'ont lieu qu'à la fin. Sur des
-threads ou sur un GPU, les processeurs ne sont pas synchrones : un thread peut
-lire une case qu'un autre vient d'écrire.
+On a PRAM, a step is synchronous: all the reads see the memory as it was at the start
+of the step, and the writes only happen at its end. On threads or on a GPU, the
+processors are not synchronous: a thread can read a cell that another thread has just
+written.
 
-Pour garder la sémantique de la PRAM, chaque tableau écrit pendant le pas est
-doublé : on lit dans une copie faite au début du pas (``old_X``), on écrit dans
-le tableau lui-même (``X``). Le code de l'instruction est réécrit en ce sens :
+To keep the semantics of the PRAM, each array written during the step is doubled:
+reads use a copy made at the start of the step (``old_X``), and writes use the array
+itself (``X``). The code of the instruction is rewritten accordingly:
 
     def step(pe, stride, m):                  def step(pe, stride, m, old_m):
         if pe + stride < m.size:       ==>        if pe + stride < m.size:
             m[pe] = max(m[pe], m[pe+stride])          m[pe] = max(old_m[pe], old_m[pe+stride])
 
-C'est la technique du « double tampon » (*ping-pong*) que l'on écrit à la main
-en CUDA ; ici elle est faite une fois pour toutes.
+This is the double buffering (*ping-pong*) that is written by hand in CUDA; here, it is
+done once and for all.
 """
 
 from __future__ import annotations
@@ -34,21 +34,21 @@ __all__ = ["StepCache", "SynchronousStep", "rewrite"]
 
 @dataclass(frozen=True)
 class SynchronousStep:
-    """Une instruction PRAM réécrite pour une machine asynchrone."""
+    """A PRAM instruction rewritten for an asynchronous machine."""
 
-    #: l'instruction d'origine
+    #: the original instruction
     instruction: Instruction
-    #: le nom de la copie (``old_X``) de chaque tableau écrit, dans l'ordre d'origine
+    #: the name of the copy (``old_X``) of each written array, in the original order
     copies: tuple[str, ...]
-    #: la fonction réécrite ``f(pe, ..., X, ..., old_X, ...)``, exécutable en Python
+    #: the rewritten function ``f(pe, ..., X, ..., old_X, ...)``, which Python can run
     function: Callable[..., Any]
-    #: arbre syntaxique du corps réécrit (pour produire un noyau GPU)
+    #: syntax tree of the rewritten body (to generate a GPU kernel)
     body: tuple[ast.stmt, ...]
-    #: environnement (variables globales et de fermeture) de l'instruction
+    #: environment (global and closure variables) of the instruction
     environment: dict[str, Any]
 
     def written_arrays(self, arguments: tuple[Any, ...]) -> list[PramArray]:
-        """Les tableaux écrits, parmi les arguments (sans le PE)."""
+        """The written arrays, among the arguments (without the PE)."""
         return [arguments[position] for position in self.instruction.written_positions]
 
     @property
@@ -56,7 +56,7 @@ class SynchronousStep:
         return self.instruction.parameters + self.copies
 
     def kernel_source(self, kernel_name: str, gpu_name: str, size_name: str) -> str:
-        """Code source d'un noyau : un thread par PE, ``pe = grid(1)``."""
+        """The source code of a kernel: one thread per PE, ``pe = grid(1)``."""
         pe = self.instruction.parameters[0]
         guarded = ast.If(
             test=ast.Compare(ast.Name(pe, ast.Load()), [ast.Lt()],
@@ -85,9 +85,9 @@ class SynchronousStep:
 
 
 def rewrite(step: Callable[..., Any]) -> SynchronousStep:
-    """Réécrit ``step(pe, ...)`` pour qu'il lise l'état du début du pas.
+    """Rewrite ``step(pe, ...)`` so that it reads the state at the start of the step.
 
-    :raises TypeError: si ``step`` n'est pas une instruction (voir
+    :raises TypeError: if ``step`` is not an instruction (see
         ``unipram.instruction.parse``).
     """
     instruction = parse(step)
@@ -113,7 +113,7 @@ def rewrite(step: Callable[..., Any]) -> SynchronousStep:
 
 
 def _unused(name: str, used: set[str]) -> str:
-    """``name``, suivi d'autant de « _ » que nécessaire pour ne pas être dans ``used``."""
+    """``name``, followed by as many "_" as needed so that it is not in ``used``."""
     while name in used:
         name += "_"
     used.add(name)
@@ -121,7 +121,7 @@ def _unused(name: str, used: set[str]) -> str:
 
 
 def _captured(step: Callable[..., Any]) -> dict[str, Any]:
-    """La valeur actuelle des variables extérieures que l'instruction utilise."""
+    """The current value of the outer variables that the instruction uses."""
     code, variables = step.__code__, step.__globals__
     captured = {name: variables[name] for name in code.co_names if name in variables}
     for name, cell in zip(code.co_freevars, step.__closure__ or (), strict=True):
@@ -130,10 +130,10 @@ def _captured(step: Callable[..., Any]) -> dict[str, Any]:
 
 
 class StepCache[Built]:
-    """Ce que ``build`` construit pour chaque instruction, une seule fois.
+    """What ``build`` makes for each instruction, only once.
 
-    Le code réécrit contient la valeur des variables extérieures que l'instruction
-    utilise. Si l'une d'elles a changé depuis, il est donc reconstruit.
+    The rewritten code contains the values of the outer variables that the instruction
+    uses. It is therefore rebuilt if one of them has changed since.
     """
 
     def __init__(self, build: Callable[[SynchronousStep], Built]) -> None:
@@ -153,7 +153,7 @@ class StepCache[Built]:
 
 
 class _Rewriter(ast.NodeTransformer):
-    """Lit les tableaux écrits dans leur copie du début de pas (``old_X``)."""
+    """Read the written arrays in their copy from the start of the step (``old_X``)."""
 
     def __init__(self, copies: dict[str, str]) -> None:
         self._copies = copies
@@ -172,11 +172,11 @@ class _Rewriter(ast.NodeTransformer):
         return self.generic_visit(node)
 
     def visit_AugAssign(self, node: ast.AugAssign) -> ast.AST:
-        # X[i] += v  devient  X[i] = old_X[i] + v
+        # X[i] += v  becomes  X[i] = old_X[i] + v
         target = node.target
         if (isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name)
                 and target.value.id in self._copies):
-            # l'indice est utilisé deux fois : chaque visite doit avoir son propre arbre
+            # the index is used twice: each visit needs its own tree
             index = copy.deepcopy(target.slice)
             value = ast.BinOp(self._old(target.value.id, index, node), node.op,
                               self.visit(node.value))

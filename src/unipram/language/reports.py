@@ -1,4 +1,4 @@
-"""Ce qu'un observateur reçoit à chaque pas."""
+"""What an observer receives at each step."""
 
 from __future__ import annotations
 
@@ -14,31 +14,31 @@ __all__ = ["LanguageObserver", "StepReport"]
 
 @dataclass
 class StepReport:
-    """Ce qu'a fait un pas.
+    """What a step did.
 
-    Les lectures sont celles de la mémoire partagée. Les écritures sont celles de toute la
-    mémoire, même privée.
+    The reads are those of the shared memory. The writes are those of the whole memory,
+    even private.
     """
 
     number: int
     line: SourceLine
     processors: tuple[PeNumber, ...]
-    #: vrai dans une boucle parallèle
+    #: true in a parallel loop
     parallel: bool
-    #: pour chaque PE, la valeur de chaque case lue, ou écrite
+    #: for each PE, the value of each cell that it read, or wrote
     reads: dict[PeNumber, dict[Cell, Any]] = field(default_factory=dict)
     writes: dict[PeNumber, dict[Cell, Any]] = field(default_factory=dict)
-    #: pour un ``if`` ou un ``while`` : la réponse de chaque PE
+    #: for an ``if`` or a ``while``: the answer of each PE
     answers: dict[PeNumber, bool] = field(default_factory=dict)
-    #: chaque case écrite, avec sa valeur d'avant et d'après
+    #: each written cell, with its values before and after the step
     changes: dict[Cell, tuple[Any, Any]] = field(default_factory=dict)
 
 
 class LanguageObserver:
-    """Reçoit chaque pas ; par défaut, ne fait rien."""
+    """Receives each step; does nothing by default."""
 
     def step_finished(self, report: StepReport) -> None:
-        """Le pas a réussi, ses écritures sont faites."""
+        """The step succeeded, and its writes are done."""
 
     def step_failed(self, report: StepReport, culprits: Sequence[Any]) -> None:
-        """Le pas a échoué à cause des PE ``culprits`` ; rien n'a été écrit."""
+        """The step failed because of the PEs ``culprits``; nothing was written."""

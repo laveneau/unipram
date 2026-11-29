@@ -7,8 +7,7 @@
 2. **Plain Python functions**, one per step. The same code runs on the simulator,
    on threads and on a GPU.
 
-**[Documentation](https://laveneau.github.io/unipram/)** (in French, like the
-error messages and the docstrings).
+**[Documentation](https://laveneau.github.io/unipram/)**
 
 ## Install
 
@@ -73,7 +72,7 @@ def maximum(machine, values):             # the program
 
 machine = SimulatedPRAM(Model.CREW)
 print(maximum(machine, [3, 9, 4, 1]), machine.costs())
-# 9 2 pas, travail 8, 4 PE au plus
+# 9 2 steps, work 8, at most 4 PEs
 ```
 
 During a step, every read sees the memory as it was at the start of the step,
@@ -82,7 +81,7 @@ simulator says so:
 
 ```python
 maximum(SimulatedPRAM(Model.EREW), [3, 9, 4, 1])
-# AccessViolation: EREW violé au pas 1 : la case T[1] est lue par 2 PE (0, 1)
+# AccessViolation: EREW violated at step 1: cell T[1] is read by 2 PEs (0, 1)
 ```
 
 Only the simulator checks the accesses: debug there first. An instruction must

@@ -1,4 +1,4 @@
-"""``python -m unipram`` : comme la commande ``unipram``."""
+"""``python -m unipram``: the same as the ``unipram`` command."""
 
 import sys
 

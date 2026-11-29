@@ -1,4 +1,4 @@
-"""Les machines PRAM que l'on peut choisir par leur nom, en ligne de commande."""
+"""The PRAM machines that can be chosen by name, on the command line."""
 
 from __future__ import annotations
 
@@ -9,13 +9,13 @@ from unipram.simulated import SimulatedPRAM
 
 __all__ = ["MachineFactory", "machine_factories"]
 
-#: Construit une machine neuve.
+#: Builds a new machine.
 MachineFactory = Callable[[], PRAM]
 
 
 def machine_factories(device: str | None = None,
                       nb_threads: int | None = None) -> Mapping[str, MachineFactory]:
-    """Une fabrique par machine ; on peut en ajouter sans modifier ceux qui les utilisent."""
+    """One factory per machine; new ones do not change the code that uses them."""
 
     def threads() -> PRAM:
         from unipram.threaded import ThreadedPRAM
@@ -23,8 +23,8 @@ def machine_factories(device: str | None = None,
         return ThreadedPRAM(nb_threads)
 
     def gpu() -> PRAM:
-        from unipram.gpu import GpuPRAM  # unigpu n'est chargé que si on s'en sert
+        from unipram.gpu import GpuPRAM  # unigpu is only loaded when it is used
 
         return GpuPRAM(device)
 
-    return {"simulateur": SimulatedPRAM, "threads": threads, "gpu": gpu}
+    return {"simulator": SimulatedPRAM, "threads": threads, "gpu": gpu}

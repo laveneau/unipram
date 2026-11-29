@@ -1,19 +1,19 @@
-"""Interface commune des machines PRAM : simulateur, threads et GPU.
+"""The common interface of the PRAM machines: simulator, threads and GPU.
 
-Un algorithme PRAM s'écrit une seule fois, en deux parties :
+A PRAM algorithm is written only once, in two parts:
 
-* des **instructions** : une fonction Python ``step(pe, ...)`` exécutée par
-  chaque processeur (PE) pendant un pas synchrone ; elle lit et écrit des cases
-  de tableaux partagés avec la syntaxe habituelle ``t[i]`` ;
-* un **programme** : du code Python ordinaire qui crée les tableaux partagés et
-  enchaîne les pas avec ``PRAM.parallel_for`` (« pour i de 0 à n-1 en
-  parallèle »).
+* **instructions**: a Python function ``step(pe, ...)`` that each processor (PE)
+  runs during a synchronous step; it reads and writes cells of shared arrays with
+  the usual syntax ``t[i]``;
+* a **program**: ordinary Python code that creates the shared arrays and runs the
+  steps one after the other with ``PRAM.parallel_for`` ("for i from 0 to n-1 in
+  parallel").
 
-    def max_step(pe, stride, m):                 # instruction (un PE)
+    def max_step(pe, stride, m):                 # instruction (one PE)
         if pe + stride < m.size:
             m[pe] = max(m[pe], m[pe + stride])
 
-    def maximum(machine, values):                # programme
+    def maximum(machine, values):                # program
         m = machine.array(values)
         stride = 1
         while stride < m.size:
@@ -21,22 +21,22 @@ Un algorithme PRAM s'écrit une seule fois, en deux parties :
             stride *= 2
         return machine.read(m)[0]
 
-    maximum(SimulatedPRAM(Model.CREW), x)    # vérifie le modèle, compte les pas
-    maximum(ThreadedPRAM(nb_threads=8), x)   # p threads (théorème de Brent)
-    maximum(GpuPRAM(), x)                    # un thread GPU par PE
+    maximum(SimulatedPRAM(Model.CREW), x)    # checks the model, counts the steps
+    maximum(ThreadedPRAM(nb_threads=8), x)   # p threads (Brent's theorem)
+    maximum(GpuPRAM(), x)                    # one GPU thread per PE
 
-Toutes les machines ont la même sémantique, celle de la PRAM : pendant un pas,
-chaque lecture voit la mémoire du début du pas, et les écritures prennent effet
-à la fin du pas. Seul le simulateur vérifie le modèle (EREW, CREW, CRCW) : une
-instruction se met au point sur le simulateur, puis s'exécute sur les autres. Un
-programme dépend donc de la classe abstraite ``PRAM``, jamais d'une machine.
+All machines have the semantics of the PRAM: during a step, each read sees the
+memory as it was at the start of the step, and the writes take effect at its end.
+Only the simulator checks the model (EREW, CREW, CRCW): debug an instruction on the
+simulator, then run it on the other machines. A program thus depends on the abstract
+class ``PRAM``, never on a given machine.
 
-Une instruction ne contient que ce qu'un noyau GPU accepte : des entiers et des
-réels, des opérations arithmétiques, ``if``, ``while``, ``for i in range(...)``,
-``min`` et ``max``, des accès ``t[i]`` et ``t.size``. Elle reçoit des nombres et des
-tableaux partagés, et n'écrit que dans ces tableaux et ses variables locales
-(voir ``unipram.instruction``). Une case vide (le NIL des listes chaînées) est
-représentée par ``NIL`` (-1).
+An instruction only contains what a GPU kernel accepts: integers and real numbers,
+arithmetic operations, ``if``, ``while``, ``for i in range(...)``, ``min`` and
+``max``, accesses ``t[i]`` and ``t.size``. It receives numbers and shared arrays, and
+only writes to these arrays and to its local variables (see
+``unipram.instruction``). An empty cell (the NIL of linked lists) is represented by
+``NIL`` (-1).
 """
 
 from __future__ import annotations
@@ -48,26 +48,27 @@ from typing import Any, Self
 
 import numpy as np
 
+from unipram.display import counted
 from unipram.instruction import Instruction, parse
 
 __all__ = ["NIL", "PRAM", "PramArray", "Step"]
 
-#: Case vide, ou fin de liste chaînée.
+#: An empty cell, or the end of a linked list.
 NIL = -1
 
-#: Une instruction PRAM : ``step(pe, *arguments)``.
+#: A PRAM instruction: ``step(pe, *arguments)``.
 Step = Callable[..., None]
 
-#: Les arguments possibles d'une instruction, en plus des tableaux partagés.
+#: The possible arguments of an instruction, besides shared arrays.
 _NUMBERS = (int, float, np.integer, np.floating, np.bool_)
 
 
 class PramArray:
-    """Tableau de la mémoire partagée d'une machine PRAM (une poignée).
+    """An array in the shared memory of a PRAM machine (a handle).
 
-    Le contenu est rangé par la machine (liste NumPy, tableau GPU...) ; on le lit
-    avec ``PRAM.read``. Dans une instruction, le tableau s'utilise comme un
-    tableau NumPy à une dimension : ``t[i]``, ``t.size``.
+    The machine stores its contents (NumPy array, GPU array...); read them with
+    ``PRAM.read``. In an instruction, use the array like a one-dimensional NumPy
+    array: ``t[i]``, ``t.size``.
     """
 
     def __init__(self, machine: PRAM, name: str, size: int, dtype: np.dtype) -> None:
@@ -75,7 +76,7 @@ class PramArray:
         self.name = name
         self.size = size
         self.dtype = dtype
-        self.storage: Any = None  # rempli par la machine
+        self.storage: Any = None  # filled by the machine
 
     def __len__(self) -> int:
         return self.size
@@ -85,12 +86,11 @@ class PramArray:
 
 
 class PRAM(ABC):
-    """Machine PRAM : mémoire partagée et exécution de pas synchrones.
+    """A PRAM machine: a shared memory that runs synchronous steps.
 
-    Les compteurs suivent les mesures du cours : ``steps`` est le temps
-    parallèle (nombre de pas), ``work`` le travail (somme, sur les pas, du
-    nombre de PE actifs) et ``processors`` le plus grand nombre de PE
-    utilisés dans un pas.
+    The counters follow the usual measures: ``steps`` is the parallel time (the
+    number of steps), ``work`` is the work (the sum over the steps of the number of
+    active PEs) and ``processors`` is the largest number of PEs used in one step.
     """
 
     def __init__(self) -> None:
@@ -100,51 +100,50 @@ class PRAM(ABC):
         self.work = 0
         self.processors = 0
 
-    # ---- mémoire partagée --------------------------------------------------
+    # ---- shared memory -----------------------------------------------------
 
     def array(self, values: Sequence[Any] | np.ndarray, dtype: Any = None,
               name: str | None = None) -> PramArray:
-        """Crée un tableau partagé initialisé avec ``values``."""
+        """Create a shared array initialized with ``values``."""
         data = np.array(values, dtype=dtype)
         if data.ndim != 1:
-            raise ValueError("la mémoire de la PRAM ne contient que des tableaux à une dimension")
+            raise ValueError("the PRAM memory only contains one-dimensional arrays")
         if data.dtype == np.float64 and dtype is None:
-            data = data.astype(np.float32)  # les GPU Apple n'ont pas de float64
+            data = data.astype(np.float32)  # Apple GPUs do not have float64
         handle = PramArray(self, name or f"t{next(self._names)}", data.size, data.dtype)
         self._allocate(handle, data)
         return handle
 
     def zeros(self, size: int, dtype: Any = np.int32, name: str | None = None) -> PramArray:
-        """Crée un tableau partagé de ``size`` zéros."""
+        """Create a shared array of ``size`` zeros."""
         return self.array(np.zeros(size, dtype), name=name)
 
     def full(self, size: int, value: Any, dtype: Any = np.int32,
              name: str | None = None) -> PramArray:
-        """Crée un tableau partagé de ``size`` cases valant ``value``."""
+        """Create a shared array of ``size`` cells that contain ``value``."""
         return self.array(np.full(size, value, dtype), name=name)
 
     def read(self, array: PramArray) -> np.ndarray:
-        """Copie du contenu d'un tableau (lecture par l'hôte, hors des pas)."""
+        """A copy of the contents of an array (the host reads it, outside the steps)."""
         self._own(array)
         return self._read(array)
 
-    # ---- exécution ---------------------------------------------------------
+    # ---- execution ---------------------------------------------------------
 
     def parallel_for(self, nb_pe: int, step: Step, *arguments: Any) -> None:
-        """Un pas synchrone : les PE ``0..nb_pe-1`` exécutent ``step(pe, *arguments)``.
+        """One synchronous step: the PEs ``0..nb_pe-1`` run ``step(pe, *arguments)``.
 
-        Les arguments sont des nombres et des tableaux partagés. Un même tableau
-        n'est passé qu'une fois. Si plusieurs PE écrivent une même case, une des
-        valeurs écrites l'emporte, sauf si la machine en décide autrement (c'est
-        une option du simulateur).
+        The arguments are numbers and shared arrays. An array can be passed only
+        once. If several PEs write to the same cell, one of the written values
+        wins, unless the machine decides otherwise (an option of the simulator).
 
-        :raises TypeError: si ``step`` n'est pas une instruction (voir
-            ``unipram.instruction.parse``), ou si un argument ne convient pas.
-        :raises AccessViolation: si la machine contrôle les accès, et que le pas ne
-            respecte pas son modèle.
+        :raises TypeError: if ``step`` is not an instruction (see
+            ``unipram.instruction.parse``), or if an argument is not valid.
+        :raises AccessViolation: if the machine checks the accesses and the step does
+            not respect its model.
         """
         if nb_pe < 0:
-            raise ValueError("le nombre de PE est positif")
+            raise ValueError("the number of PEs cannot be negative")
         self._check_arguments(self._instruction(step), arguments)
         self.steps += 1
         self.work += nb_pe
@@ -153,24 +152,25 @@ class PRAM(ABC):
             self._execute(nb_pe, step, arguments)
 
     def costs(self) -> str:
-        """Résumé des coûts : temps, travail et nombre de processeurs."""
-        return f"{self.steps} pas, travail {self.work}, {self.processors} PE au plus"
+        """A summary of the costs: time, work and number of processors."""
+        return (f"{counted(self.steps, 'step')}, work {self.work}, "
+                f"at most {counted(self.processors, 'PE')}")
 
-    # ---- à écrire par chaque machine -----------------------------------------
+    # ---- to be written by each machine -----------------------------------------
 
     @abstractmethod
     def _allocate(self, array: PramArray, data: np.ndarray) -> None:
-        """Range ``data`` dans la mémoire de la machine (attribut ``array.storage``)."""
+        """Store ``data`` in the memory of the machine (attribute ``array.storage``)."""
 
     @abstractmethod
     def _read(self, array: PramArray) -> np.ndarray:
-        """Copie du contenu de ``array``."""
+        """A copy of the contents of ``array``."""
 
     @abstractmethod
     def _execute(self, nb_pe: int, step: Step, arguments: tuple[Any, ...]) -> None:
-        """Exécute un pas synchrone."""
+        """Run one synchronous step."""
 
-    # ---- outils --------------------------------------------------------------
+    # ---- tools ---------------------------------------------------------------
 
     def _instruction(self, step: Step) -> Instruction:
         if step not in self._instructions:
@@ -180,25 +180,25 @@ class PRAM(ABC):
     def _check_arguments(self, instruction: Instruction, arguments: tuple[Any, ...]) -> None:
         name, expected = instruction.name, len(instruction.parameters) - 1
         if len(arguments) != expected:
-            raise TypeError(f"{name}() attend {expected} argument(s) après le numéro de PE, "
-                            f"{len(arguments)} reçu(s)")
+            raise TypeError(f"{name}() expects {expected} argument(s) after the PE number, "
+                            f"got {len(arguments)}")
         arrays = [argument for argument in arguments if isinstance(argument, PramArray)]
         for number, argument in enumerate(arguments, start=1):
             if not isinstance(argument, (PramArray, *_NUMBERS)):
-                raise TypeError(f"{name}() : l'argument {number} doit être un nombre "
-                                "ou un tableau partagé")
+                raise TypeError(f"{name}(): argument {number} must be a number "
+                                "or a shared array")
         for position in instruction.written_positions:
             if not isinstance(arguments[position], PramArray):
-                raise TypeError(f"{name}() : l'argument {position + 1} est écrit ; "
-                                "ce doit être un tableau partagé")
+                raise TypeError(f"{name}(): argument {position + 1} is written; "
+                                "it must be a shared array")
         for array in arrays:
             self._own(array)
         if len(set(arrays)) < len(arrays):
-            raise ValueError("le même tableau est passé deux fois à une instruction")
+            raise ValueError("the same array is passed twice to an instruction")
 
     def _own(self, array: PramArray) -> None:
         if array.machine is not self:
-            raise ValueError(f"le tableau {array.name} appartient à une autre machine")
+            raise ValueError(f"the array {array.name} belongs to another machine")
 
     def __enter__(self) -> Self:
         return self
@@ -206,5 +206,5 @@ class PRAM(ABC):
     def __exit__(self, *exc: object) -> None:
         self.close()
 
-    def close(self) -> None:  # noqa: B027 (facultative : rien à libérer par défaut)
-        """Libère les ressources de la machine (threads...)."""
+    def close(self) -> None:  # noqa: B027 (optional: nothing to release by default)
+        """Release the resources of the machine (threads...)."""

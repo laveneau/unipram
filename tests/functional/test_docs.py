@@ -1,4 +1,4 @@
-"""Les exemples du site, exécutés page par page, avec leur résultat."""
+"""The examples of the site, run page by page, with their output."""
 
 import re
 from pathlib import Path
@@ -12,7 +12,7 @@ BLOCK = re.compile(r"^```(python|text)\n(.*?)^```$", re.DOTALL | re.MULTILINE)
 PAGES = sorted(path.name for path in DOCS.glob("*.md"))
 
 
-@pytest.mark.filterwarnings("ignore:Le GIL est actif")
+@pytest.mark.filterwarnings("ignore:The GIL is enabled")
 @pytest.mark.parametrize("page", PAGES)
 def test_examples_print_what_the_page_says(page, tmp_path, capsys):
     blocks = BLOCK.findall((DOCS / page).read_text(encoding="utf-8"))
@@ -20,15 +20,15 @@ def test_examples_print_what_the_page_says(page, tmp_path, capsys):
     printed = ""
     for number, (language, content) in enumerate(blocks):
         if language == "python":
-            assert not printed, f"{page} : un résultat n'est pas montré"
+            assert not printed, f"{page}: an output is not shown"
             path = tmp_path / f"{page}-{number}.py"
             path.write_text(content, encoding="utf-8")
             exec(compile(content, str(path), "exec"), names)
             printed = capsys.readouterr().out
-        elif printed:  # sinon, c'est un texte qui ne vient pas d'un exemple
+        elif printed:  # otherwise, this text does not come from an example
             assert content == printed
             printed = ""
-    assert not printed, f"{page} : un résultat n'est pas montré"
+    assert not printed, f"{page}: an output is not shown"
 
 
 def test_every_public_name_is_in_the_reference():

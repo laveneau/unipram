@@ -1,11 +1,11 @@
-# Intégration continue, sans GPU : GpuPRAM est testée sur le simulateur d'unigpu.
+# Continuous integration, without a GPU: GpuPRAM is tested on the unigpu simulator.
 #
-# Publication sur PyPI quand une étiquette vX.Y.Z est poussée (X.Y.Z : la
-# version de src/unipram/__init__.py), par Trusted Publishing, sans jeton.
-# L'éditeur à déclarer sur pypi.org : projet unipram, propriétaire laveneau,
-# dépôt unipram, workflow ci.yml, sans environnement.
+# Pushing a tag vX.Y.Z publishes the package on PyPI (X.Y.Z is the version in
+# src/unipram/__init__.py), with Trusted Publishing, so without a token.
+# The publisher to declare on pypi.org: project unipram, owner laveneau,
+# repository unipram, workflow ci.yml, no environment.
 #
-# Le site de documentation est publié par pages.yml.
+# The documentation site is published by pages.yml.
 name: CI
 
 on:
@@ -17,7 +17,7 @@ on:
 permissions:
   contents: read
 
-# Un nouveau commit remplace l'exécution en cours ; une étiquette, jamais.
+# A new commit replaces the current run; a tag never does.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref_type == 'branch' }}
@@ -31,7 +31,7 @@ env:
   NO_MKDOCS_2_WARNING: "1"
 
 jobs:
-  # Style (ruff) et types (mypy).
+  # Style (ruff) and types (mypy).
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -44,7 +44,7 @@ jobs:
       - run: python -m ruff check .
       - run: python -m mypy
 
-  # Tous les tests, avec 100 % des lignes et des branches couvertes.
+  # All the tests, which must cover 100% of the lines and branches.
   tests:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -61,7 +61,7 @@ jobs:
       - run: python -m pip install -q -e ".[test]"
       - run: python -m pytest --cov --cov-report=term-missing
 
-  # Le site : un lien cassé ou une page oubliée le fait échouer.
+  # The site: a broken link or a forgotten page makes this job fail.
   docs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -73,7 +73,7 @@ jobs:
       - run: python -m pip install -q -e ".[docs]"
       - run: python -m mkdocs build --strict
 
-  # L'archive et le wheel, vérifiés, puis le wheel installé seul, sans unigpu.
+  # Check the archive and the wheel, then install the wheel without unigpu.
   package:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -88,26 +88,26 @@ jobs:
       - if: github.ref_type == 'tag'
         run: |
           test -f "dist/unipram-${GITHUB_REF_NAME#v}-py3-none-any.whl" ||
-            { echo "l'étiquette $GITHUB_REF_NAME n'est pas la version du paquet"; ls dist; exit 1; }
+            { echo "the tag $GITHUB_REF_NAME is not the version of the package"; ls dist; exit 1; }
       - run: |
-          python -m venv "$RUNNER_TEMP/seul"
-          "$RUNNER_TEMP/seul/bin/python" -m pip install -q dist/*.whl
+          python -m venv "$RUNNER_TEMP/standalone"
+          "$RUNNER_TEMP/standalone/bin/python" -m pip install -q dist/*.whl
           cd "$RUNNER_TEMP"
-          seul/bin/python "$GITHUB_WORKSPACE/tests/seul.py"
+          standalone/bin/python "$GITHUB_WORKSPACE/tests/standalone.py"
       - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
           if-no-files-found: error
 
-  # Seulement pour une étiquette, une fois que tout le reste a réussi.
+  # Only for a tag, once everything else has passed.
   publish-pypi:
     if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: [quality, tests, docs, package]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      id-token: write  # l'identité de ce workflow, pour PyPI et les attestations
+      id-token: write  # the identity of this workflow, for PyPI and the attestations
     steps:
       - uses: actions/download-artifact@v8
         with:

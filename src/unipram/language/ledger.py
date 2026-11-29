@@ -1,4 +1,4 @@
-"""Le carnet des accès que fait du code compilé à un tableau partagé."""
+"""Where compiled code records its accesses to a shared array."""
 
 from __future__ import annotations
 
@@ -12,14 +12,14 @@ __all__ = ["Ledger", "Signatures"]
 
 
 class Signatures:
-    """Des numéros qui ne servent qu'une fois, même si plusieurs threads en demandent."""
+    """Numbers that are used only once, even if several threads ask for some."""
 
     def __init__(self) -> None:
         self._next = 1
         self._lock = Lock()
 
     def take(self, count: int) -> int:
-        """Réserve ``count`` numéros à la suite, et retourne le premier."""
+        """Reserve ``count`` consecutive numbers, and return the first one."""
         with self._lock:
             first = self._next
             self._next += count
@@ -27,22 +27,22 @@ class Signatures:
 
 
 class Ledger:
-    """Qui a lu ou écrit chaque case pendant le pas, et les valeurs à écrire à la fin.
+    """Who read or wrote each cell during the step, and the values to write at its end.
 
-    Pendant un pas, chaque PE signe les cases qu'il utilise avec un numéro qui n'a encore
-    jamais servi. Une signature plus ancienne vient donc d'un pas fini : il n'y a rien à
-    effacer entre deux pas, qui coûtent le même temps quelle que soit la taille du tableau.
+    During a step, each PE signs the cells it uses with a number that has never been used
+    before. An older signature thus comes from a finished step: nothing has to be erased
+    between two steps, and their cost does not depend on the size of the array.
     """
 
     def __init__(self, size: int) -> None:
         self.readers = np.zeros(size, np.int64)
         self.writers = np.zeros(size, np.int64)
-        #: les cases écrites
+        #: the written cells
         self.written = np.empty(size, np.int64)
         self._pending: dict[Kind, TypedCells] = {}
 
     def pending(self, kind: Kind) -> TypedCells:
-        """Les valeurs de ce type à écrire à la fin du pas."""
+        """The values of this type to write at the end of the step."""
         if kind not in self._pending:
             size = len(self.written)
             self._pending[kind] = TypedCells(kind, np.empty(size, kind.dtype),
@@ -50,5 +50,5 @@ class Ledger:
         return self._pending[kind]
 
     def release(self, kind: Kind) -> TypedCells:
-        """Les mêmes, que le carnet n'utilisera plus."""
+        """The same values, which the ledger will no longer use."""
         return self._pending.pop(kind)

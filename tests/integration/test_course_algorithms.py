@@ -1,4 +1,4 @@
-"""Les algorithmes du cours, pour plusieurs tailles, avec une opération non commutative."""
+"""The classic algorithms, for several sizes, with a non-commutative operation."""
 
 import random
 
@@ -19,7 +19,7 @@ def maximum(X):
         result = X[i]
     return result
 """
-MAX_CONSISTANT = """
+MAX_CONSISTENT = """
 def maximum(X):
     n = len(X)
     is_max = array(n, True)
@@ -93,7 +93,7 @@ def block_scan(Y, p, op, scan):
         for k in range(pe * size, min((pe + 1) * size, n)):
             Y[k] = op(before, Y[k])
 """
-LISTE = """
+DISTANCE = """
 def distance(next):
     n = len(next)
     dist = array(n, 1)
@@ -133,7 +133,7 @@ def concat(a, b):
 @pytest.mark.parametrize("size", SIZES)
 @pytest.mark.parametrize("source, options", [
     (MAX_CRCW, {"model": Model.CRCW, "writes": MergeWrite(max)}),
-    (MAX_CONSISTANT, {"model": Model.CRCW, "writes": ConsistentWrite()}),
+    (MAX_CONSISTENT, {"model": Model.CRCW, "writes": ConsistentWrite()}),
     (MAX_CREW, {"model": Model.CREW}),
     (MAX_EREW, {"model": Model.EREW}),
 ])
@@ -176,7 +176,7 @@ def test_distance_to_the_end_of_a_list(rng, size):
     following = [None] * size
     for cell, after in zip(order, order[1:], strict=False):
         following[cell] = after
-    assert Algorithm(LISTE).run(following).result == [size - order.index(i) for i in range(size)]
+    assert Algorithm(DISTANCE).run(following).result == [size - order.index(i) for i in range(size)]
 
 
 @pytest.mark.parametrize("source, arguments", [
@@ -184,10 +184,10 @@ def test_distance_to_the_end_of_a_list(rng, size):
     (SEGMENTED_CREW, [["a", "b", "c"], [0, 0, 0], concat]),
 ])
 def test_without_the_temporary_variable_it_is_not_erew(source, arguments):
-    with pytest.raises(AccessViolation, match="EREW violé .* est lue par 2 PE"):
+    with pytest.raises(AccessViolation, match="EREW violated .* is read by 2 PEs"):
         Algorithm(source).run(*arguments)
 
 
 def test_different_values_are_not_consistent():
-    with pytest.raises(AccessViolation, match="mode consistant violé"):
+    with pytest.raises(AccessViolation, match="consistent mode violated"):
         Algorithm(MAX_CRCW).run([1, 2], model=Model.CRCW, writes=ConsistentWrite())

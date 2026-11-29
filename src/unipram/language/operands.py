@@ -1,4 +1,4 @@
-"""Ce que le code compilé sait faire de chaque sorte de nom."""
+"""What compiled code can do with each kind of name."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ __all__ = ["AxisOperand", "BroadcastOperand", "FunctionOperand", "LengthOperand"
 
 
 class FunctionOperand(Operand):
-    """Une fonction de calcul."""
+    """A computation."""
 
     def __init__(self, function: Callable[..., Any]) -> None:
         self._function = known(function)
@@ -45,7 +45,7 @@ class FunctionOperand(Operand):
 
 
 class LengthOperand(Operand):
-    """``len`` : son argument est un tableau, pas une valeur."""
+    """``len``: its argument is an array, not a value."""
 
     @property
     def key(self) -> Hashable:
@@ -58,7 +58,7 @@ class LengthOperand(Operand):
 
 
 class BroadcastOperand(Operand):
-    """Une variable partagée dont tous les PE connaissent la valeur."""
+    """A shared variable whose value is known to all the PEs."""
 
     def __init__(self, value: Any) -> None:
         self.value = value
@@ -77,13 +77,13 @@ class BroadcastOperand(Operand):
 
 
 class AxisOperand(Operand):
-    """L'indice d'une boucle parallèle : il se calcule avec la position du PE."""
+    """The index of a parallel loop: computed from the position of the PE."""
 
     def __init__(self, cells: AxisCells) -> None:
         values = self.values = cells.values
         self.period = cells.period
         if not fits(values):
-            raise UnsupportedError("un indice trop grand")
+            raise UnsupportedError("an index that is too large")
 
     @property
     def key(self) -> Hashable:
@@ -98,7 +98,7 @@ class AxisOperand(Operand):
 
 
 class StoredOperand(Operand):
-    """Des cases, typées ou encore toutes vides."""
+    """Cells, typed or still all empty."""
 
     def __init__(self, memory: Store) -> None:
         self.memory = memory
@@ -119,18 +119,18 @@ class StoredOperand(Operand):
 
     @abstractmethod
     def pending(self, kind: Kind) -> TypedCells:
-        """Là où le code prépare les valeurs à écrire à la fin du pas."""
+        """Where the code prepares the values to write at the end of the step."""
 
     def _read(self, code: Code, name: str, cell: str) -> Value:
-        """La valeur d'une case qui existe."""
+        """The value of a cell that exists."""
         if self._kind is None:
-            raise UnsupportedError(f"{name} est vide")
+            raise UnsupportedError(f"{name} is empty")
         return code.stored(code.parameter(name, "values", lambda own: own.cells.values),
                            code.parameter(name, "states", lambda own: own.cells.states),
                            cell, self._kind)
 
     def _prepare(self, code: Code, name: str, value: Value) -> tuple[Value, Value]:
-        """Ce que le code prépare (les valeurs et les états), et ce qu'il faut y mettre."""
+        """What the code prepares (the values and the states), and what to put there."""
         kind = code.written = value.kind or self._kind or INT
         prepared = Value(
             kind, code.parameter(name, "pending", lambda own: own.pending(kind).values),
@@ -140,7 +140,7 @@ class StoredOperand(Operand):
 
 
 class PrivateVariable(StoredOperand):
-    """Une variable privée : une case par PE, donc rien à contrôler."""
+    """A private variable: one cell per PE, so there is nothing to check."""
 
     def __init__(self, memory: Store) -> None:
         super().__init__(memory)
@@ -170,7 +170,7 @@ class PrivateVariable(StoredOperand):
 
 
 class SharedOperand(StoredOperand):
-    """De la mémoire partagée : le modèle contrôle chaque accès."""
+    """Shared memory: the model checks every access."""
 
     @property
     def ledger(self) -> Ledger:
@@ -193,7 +193,7 @@ class SharedOperand(StoredOperand):
             self.memory.patch(Patch(kind, [(cells, new.values[cells], new.states[cells])]))
 
     def _checked(self, code: Code, name: str, cell: str) -> Value:
-        """La valeur d'une case, dont le modèle contrôle la lecture."""
+        """The value of a cell; the model checks this read."""
         if self.memory.counted:
             code.reads.check(code, name, cell)
         return self._read(code, name, cell)
@@ -215,7 +215,7 @@ class SharedOperand(StoredOperand):
 
 
 class SharedVariable(SharedOperand):
-    """Une variable partagée : une seule case."""
+    """A shared variable: a single cell."""
 
     def load(self, code: Code, name: str) -> Value:
         return self._checked(code, name, "0")
@@ -225,7 +225,7 @@ class SharedVariable(SharedOperand):
 
 
 class SharedArray(SharedOperand):
-    """Un tableau partagé."""
+    """A shared array."""
 
     def __init__(self, memory: Store) -> None:
         if memory.private:

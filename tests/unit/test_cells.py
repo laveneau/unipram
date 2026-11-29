@@ -1,4 +1,4 @@
-"""Les cases : une liste ou des tableaux typés, avec les mêmes valeurs."""
+"""Cells: a list or typed arrays, with the same values."""
 
 import numpy as np
 import pytest
@@ -22,7 +22,7 @@ from unipram.language.cells import (
 
 
 def shown(cells):
-    """Les valeurs avec leurs types : 1, 1.0 et True sont différents."""
+    """The values with their types: 1, 1.0 and True are different."""
     return [(type(value), value) for value in cells.to_list()]
 
 
@@ -64,7 +64,7 @@ def test_a_failed_conversion_is_not_tried_again_at_each_step():
     cells = ListCells([1, 2.5])
     assert cells.typed() is None
     cells.put(1, 2)
-    assert cells.typed() is None  # une seule modification pour deux cases
+    assert cells.typed() is None  # only one change for two cells
     cells.put(1, 3)
     assert shown(cells.typed()) == [(int, 1), (int, 3)]
 

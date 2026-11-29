@@ -1,7 +1,7 @@
-"""Des algorithmes PRAM, vérifiés par un simulateur.
+"""PRAM algorithms, checked by a simulator.
 
-On les écrit dans le langage du cours (``unipram.language``), ou en Python pour les
-exécuter aussi sur des threads ou un GPU (``unipram.machine``).
+Write them in the PRAM language (``unipram.language``), or in Python to also run them on
+threads or on a GPU (``unipram.machine``).
 """
 
 from typing import TYPE_CHECKING, Any
@@ -46,7 +46,7 @@ if TYPE_CHECKING:
 
 __version__ = "0.2.0"
 
-# sans GpuPRAM : "from unipram import *" doit fonctionner sans unigpu
+# without GpuPRAM: "from unipram import *" must work without unigpu
 __all__ = [
     "NIL",
     "PRAM",
@@ -90,7 +90,7 @@ __all__ = [
 
 
 def __getattr__(name: str) -> Any:
-    # GpuPRAM n'est chargée qu'à la demande : unigpu n'est utile que pour elle
+    # GpuPRAM is loaded on demand: nothing else needs unigpu
     if name == "GpuPRAM":
         from unipram.gpu import GpuPRAM
 

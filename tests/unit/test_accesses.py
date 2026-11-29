@@ -1,4 +1,4 @@
-"""Le journal d'un pas, la vue d'un tableau et l'arbitre, sans aucune machine."""
+"""The log of a step, the view of an array and the referee, without any machine."""
 
 import numpy as np
 import pytest
@@ -30,7 +30,7 @@ def test_log_groups_accesses(array, log):
     log.reads += [Access(0, first, 10), Access(0, first, 10), Access(1, first, 10)]
     log.writes += [Access(2, second, 5), Access(2, second, 6)]
     assert log.readers() == {first: {0, 1}}
-    assert log.written_values() == {second: {2: 6}}  # la dernière valeur d'un PE l'emporte
+    assert log.written_values() == {second: {2: 6}}  # the last value of a PE wins
     assert log.accesses_per_pe() == {0: 2, 1: 1, 2: 2}
 
 
@@ -46,22 +46,22 @@ def test_view_reads_now_and_delays_writes(array, log):
 
 @pytest.mark.parametrize("index", [-1, 3])
 def test_view_refuses_an_index_out_of_bounds(array, log, index):
-    with pytest.raises(IndexError, match=rf"pas 4, PE 1 : X\[{index}\].*taille 3"):
+    with pytest.raises(IndexError, match=rf"step 4, PE 1: X\[{index}\].*size 3"):
         SharedView(array, 1, log)[index]
 
 
 @pytest.mark.parametrize("index", [0.0, True, np.True_, slice(0, 2), "0", None])
 def test_view_refuses_an_index_that_is_not_an_integer(array, log, index):
     view = SharedView(array, 1, log)
-    with pytest.raises(TypeError, match="un indice est un entier"):
+    with pytest.raises(TypeError, match="an index must be an integer"):
         view[index]
-    with pytest.raises(TypeError, match="un indice est un entier"):
+    with pytest.raises(TypeError, match="an index must be an integer"):
         view[index] = 1
 
 
 @pytest.mark.parametrize("value", [0.5, np.float32(1.5), float("nan"), float("inf")])
 def test_view_never_truncates_a_real_number(array, log, value):
-    with pytest.raises(TypeError, match="contient des entiers"):
+    with pytest.raises(TypeError, match="contains integers"):
         SharedView(array, 0, log)[0] = value
     SharedView(make_array([0.0]), 0, log)[0] = value
 
@@ -71,7 +71,7 @@ def test_view_accepts_a_whole_real_number(array, log):
     assert len(log.writes) == 1
 
 
-# ---- l'arbitre ------------------------------------------------------------------------
+# ---- the referee ----------------------------------------------------------------------
 
 def shared_read(log, cell):
     log.reads += [Access(pe, cell, 10) for pe in (2, 0)]
@@ -82,10 +82,10 @@ def shared_write(log, cell):
 
 
 @pytest.mark.parametrize("model, fill, message", [
-    (Model.EREW, shared_read, r"EREW violé au pas 4 : la case X\[1\] est lue par 2 PE \(0, 2\)"),
-    (Model.EREW, shared_write, r"EREW violé .* est écrite par 2 PE \(0, 2\)"),
-    (Model.CREW, shared_write, r"CREW violé .* est écrite par 2 PE"),
-    (Model("ERCW", False, True), shared_read, r"ERCW violé .* est lue par 2 PE"),
+    (Model.EREW, shared_read, r"EREW violated at step 4: cell X\[1\] is read by 2 PEs \(0, 2\)"),
+    (Model.EREW, shared_write, r"EREW violated .* is written by 2 PEs \(0, 2\)"),
+    (Model.CREW, shared_write, r"CREW violated .* is written by 2 PEs"),
+    (Model("ERCW", False, True), shared_read, r"ERCW violated .* is read by 2 PEs"),
 ])
 def test_referee_refuses(array, log, model, fill, message):
     fill(log, Cell(array, 1))
@@ -99,20 +99,20 @@ def test_referee_accepts_what_the_model_allows(array, log):
     shared_read(log, cell)
     assert Referee(Model.CREW, ArbitraryWrite()).settle(log) == {}
     shared_write(log, cell)
-    assert Referee(Model.CRCW, ArbitraryWrite()).settle(log) == {cell: 5}  # plus petit PE
+    assert Referee(Model.CRCW, ArbitraryWrite()).settle(log) == {cell: 5}  # smallest PE
     assert Referee(Model.CRCW, MergeWrite(max)).settle(log) == {cell: 7}
 
 
 def test_referee_reports_a_conflict(array, log):
     shared_write(log, Cell(array, 1))
-    with pytest.raises(AccessViolation, match=r"pas 4, case X\[1\] : mode consistant") as caught:
+    with pytest.raises(AccessViolation, match=r"step 4, cell X\[1\]: consistent mode") as caught:
         Referee(Model.CRCW, ConsistentWrite()).settle(log)
     assert caught.value.culprits == (0, 2)
 
 
 def test_long_lists_of_processors_are_shortened(array, log):
     log.reads += [Access(pe, Cell(array, 0), 10) for pe in range(20)]
-    with pytest.raises(AccessViolation, match=r"20 PE \(0, 1, 2, 3, 4, 5, 6, 7, \.\.\.\)"):
+    with pytest.raises(AccessViolation, match=r"20 PEs \(0, 1, 2, 3, 4, 5, 6, 7, \.\.\.\)"):
         Referee(Model.EREW, ArbitraryWrite()).settle(log)
 
 

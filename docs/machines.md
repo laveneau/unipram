@@ -1,14 +1,14 @@
-# Threads et GPU
+# Threads and GPU
 
-Ces machines exécutent le même programme que le simulateur. Elles refusent les
-mêmes instructions et comptent les mêmes coûts, mais **elles ne vérifient ni le
-modèle ni les indices**. Passez toujours par le simulateur d'abord.
+These machines run the same program as the simulator. They refuse the same
+instructions and count the same costs, but **they check neither the model nor the
+indices**. Always use the simulator first.
 
-Si un pas échoue sur l'une d'elles, des écritures ont pu avoir lieu.
+If a step fails on one of them, some writes may already have been done.
 
 ## Threads
 
-Utilisez `with` : la machine arrête ses threads à la fin du bloc.
+Use `with`: the machine stops its threads at the end of the block.
 
 ```python
 from unipram import ThreadedPRAM
@@ -32,26 +32,25 @@ with ThreadedPRAM(nb_threads=4) as machine:
 [ 1  4  9 16]
 ```
 
-Sans `nb_threads`, la machine utilise autant de threads qu'il y a de cœurs. À
-chaque pas, les PE sont répartis entre les threads, et la fin du pas est une
-barrière.
+Without `nb_threads`, the machine uses as many threads as there are cores. At each
+step, the threads share the PEs, and the end of the step is a barrier.
 
-Avec un Python ordinaire, le verrou global (GIL) empêche les threads de calculer
-en même temps : le résultat est juste, mais il n'arrive pas plus vite. La machine
-affiche alors un avertissement. Pour un vrai gain, utilisez un Python sans GIL,
-comme Python 3.14t.
+With ordinary Python, the global lock (GIL) prevents the threads from computing at
+the same time: the result is correct, but it does not arrive sooner. The machine
+then displays a warning. For a real gain, use a Python without the GIL, such as
+Python 3.14t.
 
 ## GPU
 
-`GpuPRAM` utilise un autre paquet, [unigpu](https://pypi.org/project/unigpu/).
-Choisissez l'option qui correspond à votre GPU :
+`GpuPRAM` uses another package, [unigpu](https://pypi.org/project/unigpu/). Choose
+the option for your GPU:
 
 ```bash
 python -m pip install "unipram[metal]"    # Mac
-python -m pip install "unipram[cuda]"     # NVIDIA, avec CUDA 12
-python -m pip install "unipram[cuda13]"   # NVIDIA, avec CUDA 13
-python -m pip install "unipram[opencl]"   # AMD, Intel..., avec un pilote OpenCL
-python -m pip install "unipram[gpu]"      # sans GPU : le simulateur d'unigpu
+python -m pip install "unipram[cuda]"     # NVIDIA, with CUDA 12
+python -m pip install "unipram[cuda13]"   # NVIDIA, with CUDA 13
+python -m pip install "unipram[opencl]"   # AMD, Intel..., with an OpenCL driver
+python -m pip install "unipram[gpu]"      # without a GPU: the unigpu simulator
 ```
 
 ```python
@@ -64,44 +63,43 @@ print(squares(GpuPRAM("sim"), [1, 2, 3, 4]))
 [ 1  4  9 16]
 ```
 
-Remplacez `"sim"` par `"metal"`, `"cuda"` ou `"opencl"`. Sans argument, la machine
-utilise le périphérique courant d'unigpu. Chaque pas est un noyau, avec un thread
-par PE.
+Replace `"sim"` with `"metal"`, `"cuda"` or `"opencl"`. Without an argument, the
+machine uses the current unigpu device. Each step is a kernel, with one thread per
+PE.
 
-!!! warning "Deux simulateurs différents"
-    `SimulatedPRAM` **vérifie un algorithme PRAM** et n'utilise pas unigpu.
-    `GpuPRAM("sim")` exécute des noyaux avec le simulateur d'unigpu, sans GPU : il
-    ne vérifie pas le modèle PRAM.
+!!! warning "Two different simulators"
+    `SimulatedPRAM` **checks a PRAM algorithm** and does not use unigpu.
+    `GpuPRAM("sim")` runs kernels on the unigpu simulator, without a GPU: it does
+    not check the PRAM model.
 
-## Pourquoi le résultat est-il le même ?
+## Why is the result the same?
 
-Les threads et le GPU ne sont pas synchrones. Avant chaque pas, la machine copie
-donc chaque tableau que l'instruction écrit. Elle réécrit aussi l'instruction,
-pour qu'elle lise la copie et écrive dans le tableau :
+Threads and GPUs are not synchronous. So, before each step, the machine copies each
+array that the instruction writes to. It also rewrites the instruction, so that it
+reads the copy and writes to the array:
 
 ```text
-t[pe] = max(t[pe], t[pe + jump])            # votre instruction
-t[pe] = max(old_t[pe], old_t[pe + jump])    # ce qui est exécuté
+t[pe] = max(t[pe], t[pe + jump])            # your instruction
+t[pe] = max(old_t[pe], old_t[pe + jump])    # what is executed
 ```
 
-Chaque pas coûte donc une copie complète de ces tableaux, même s'il n'utilise que
-quelques PE.
+So each step costs a full copy of these arrays, even if it uses only a few PEs.
 
-## Choisir une machine par son nom
+## Choose a machine by its name
 
-`machine_factories()` associe un nom à chaque machine. C'est utile pour une option
-de la ligne de commande :
+`machine_factories()` gives a name to each machine. This is useful for a
+command-line option:
 
 ```python
 from unipram import machine_factories
 
 factories = machine_factories(device="sim", nb_threads=2)
 print(list(factories))
-with factories["simulateur"]() as machine:
+with factories["simulator"]() as machine:
     print(squares(machine, [1, 2, 3, 4]))
 ```
 
 ```text
-['simulateur', 'threads', 'gpu']
+['simulator', 'threads', 'gpu']
 [ 1  4  9 16]
 ```

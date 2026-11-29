@@ -1,9 +1,9 @@
-# Le site de documentation (mkdocs.yml), publié par GitHub Pages à chaque commit
-# sur main : https://laveneau.github.io/unipram/
-# (Settings → Pages → Source : GitHub Actions).
+# The documentation site (mkdocs.yml), published by GitHub Pages at each commit on
+# main: https://laveneau.github.io/unipram/
+# (Settings > Pages > Source: GitHub Actions).
 #
-# À part de ci.yml : PyPI n'accepte que l'identité de ci.yml, donc le workflow
-# qui publie le site ne peut pas publier le paquet.
+# Separate from ci.yml: PyPI only accepts the identity of ci.yml, so the workflow
+# that publishes the site cannot publish the package.
 name: Pages
 
 on:
@@ -14,7 +14,7 @@ on:
 permissions:
   contents: read
 
-# Un seul déploiement à la fois ; on n'interrompt pas celui qui est en cours.
+# One deployment at a time; the current one is not interrupted.
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -44,7 +44,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       pages: write
-      id-token: write  # l'identité de ce workflow, pour GitHub Pages
+      id-token: write  # the identity of this workflow, for GitHub Pages
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

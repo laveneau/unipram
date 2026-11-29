@@ -1,4 +1,4 @@
-"""Les calculs du code compilé : les mêmes résultats que Python, ou un refus."""
+"""The computations of the compiled code: the same results as Python, or a refusal."""
 
 from __future__ import annotations
 
@@ -13,46 +13,46 @@ from unipram.language.code import Code, UnsupportedError, Value
 
 __all__ = ["calculate", "known"]
 
-#: Au-delà, un réel ne représente plus tous les entiers.
+#: Beyond this, real numbers cannot represent all the integers.
 EXACT = 1 << 53
 
-#: Un produit plus petit tient sûrement dans 64 bits, même arrondi.
+#: A smaller product certainly fits in 64 bits, even when rounded.
 SAFE = "9.2e18"
 
 
 def calculate(code: Code, function: Callable[..., Any], *values: Value) -> Value:
-    """Le résultat d'une fonction connue.
+    """The result of a known function.
 
-    :raises UnsupportedError: si on ne sait pas la compiler pour ces valeurs.
+    :raises UnsupportedError: if it cannot be compiled for these values.
     """
     try:
         return _RULES[function](code, *values)
-    except (KeyError, TypeError) as error:  # fonction inconnue, ou mauvais nombre de valeurs
+    except (KeyError, TypeError) as error:  # unknown function, or wrong number of values
         raise UnsupportedError(str(function)) from error
 
 
 def known(function: Callable[..., Any]) -> Callable[..., Any]:
-    """La fonction connue qui fait le même calcul : ``lambda a, b: a + b`` est ``add``.
+    """The known function that computes the same: ``lambda a, b: a + b`` is ``add``.
 
-    :raises UnsupportedError: s'il n'y en a pas.
+    :raises UnsupportedError: if there is none.
     """
     if isinstance(function, FunctionType) and _is_simple(function.__code__):
         function = _TEMPLATES.get(function.__code__.co_code, function)
-    if any(function is rule for rule in _RULES):  # une fonction peut ne pas être hachable
+    if any(function is rule for rule in _RULES):  # a function may not be hashable
         return function
     raise UnsupportedError(str(function))
 
 
 def _is_simple(code: CodeType) -> bool:
-    """Deux paramètres, et rien d'autre ?"""
+    """Two parameters, and nothing else?"""
     return (code.co_argcount, code.co_nlocals, code.co_kwonlyargcount,
             code.co_freevars, code.co_cellvars) == (2, 2, 0, (), ())
 
 
-# ---- calculs entiers ou réels ---------------------------------------------------------------
+# ---- integer or real computations ------------------------------------------------------------
 
 def _numbers(code: Code, left: Value, right: Value) -> tuple[Kind, str, str]:
-    """Deux nombres du même type : un réel si l'un des deux l'est."""
+    """Two numbers of the same type: real if one of them is."""
     a, b = code.number(left), code.number(right)
     if a.kind is b.kind is INT:
         return INT, a.text, b.text
@@ -143,27 +143,27 @@ def _absolute(code: Code, operand: Value) -> Value:
 
 
 def _invert(code: Code, operand: Value) -> Value:
-    if operand.kind is BOOL:  # déconseillé par Python, qui affiche un avertissement
-        raise UnsupportedError("~ d'un booléen")
+    if operand.kind is BOOL:  # deprecated by Python, which shows a warning
+        raise UnsupportedError("~ of a boolean")
     return Value(INT, code.let(f"-1 - {code.integer(operand)}"))
 
 
 def _extremum(symbol: str) -> Callable[..., Value]:
-    """``max`` ou ``min`` : comme Python, garde le premier en cas d'égalité."""
+    """``max`` or ``min``: like Python, keep the first value if they are equal."""
     def rule(code: Code, *values: Value) -> Value:
         solid = [code.solid(value) for value in values]
         if len(solid) < 2 or len({value.kind for value in solid}) > 1:
-            raise UnsupportedError("max ou min")
+            raise UnsupportedError("max or min")
         text = reduce(lambda best, new: code.let(f"{new} if {new} {symbol} {best} else {best}"),
                       [value.text for value in solid])
         return Value(solid[0].kind, text)
     return rule
 
 
-# ---- comparaisons ---------------------------------------------------------------------------
+# ---- comparisons ----------------------------------------------------------------------------
 
 def _compare(code: Code, symbol: str, left: Value, right: Value) -> str:
-    """La comparaison de deux nombres ; celle d'un entier et d'un réel est exacte."""
+    """Compare two numbers; the comparison of an integer and a real number is exact."""
     a, b = (Value(INT, f"np.int64({value.text})") if value.kind is BOOL else value
             for value in (left, right))
     for value, other in ((a, b), (b, a)):
@@ -180,7 +180,7 @@ def _order(symbol: str) -> Callable[..., Value]:
 
 
 def _equal(code: Code, left: Value, right: Value) -> str:
-    """Le texte de ``left == right``, où chacun peut valoir ``None``."""
+    """The text of ``left == right``, where both can be ``None``."""
     if left.kind is None or right.kind is None:
         return f"({code.is_none(left)} and {code.is_none(right)})"
     same = _compare(code, "==", left, right)
@@ -191,7 +191,7 @@ def _equal(code: Code, left: Value, right: Value) -> str:
 
 
 def _is_none(code: Code, left: Value, right: Value) -> str:
-    """Le texte de ``left is None`` : dans le langage, ``is`` ne sert qu'à cela."""
+    """The text of ``left is None``: in this language, ``is`` has no other use."""
     return code.is_none(left)
 
 

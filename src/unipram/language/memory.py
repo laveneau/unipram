@@ -1,11 +1,11 @@
-"""Ce que désignent les noms : variables et tableaux, partagés ou privés.
+"""What names refer to: variables and arrays, shared or private.
 
-Ce qui est créé dans la partie séquentielle est partagé. Ce qui est créé dans une boucle
-parallèle est privé : chaque PE a le sien.
+What is created in the sequential part is shared. What is created in a parallel loop is
+private: each PE has its own.
 
-Dans ce paquet, ``pe`` est la **position** d'un PE dans sa boucle parallèle : 0, 1, 2...
-Elle vaut 0 dans la partie séquentielle. Son numéro, montré à l'utilisateur, peut être
-différent : un couple ``(i, j)``, par exemple.
+In this package, ``pe`` is the **position** of a PE in its parallel loop: 0, 1, 2... It
+is 0 in the sequential part. Its number, which the user sees, can be different: a pair
+``(i, j)``, for example.
 """
 
 from __future__ import annotations
@@ -43,48 +43,48 @@ from unipram.language.operands import (
 __all__ = ["Array", "Cell", "Names", "PeNumber", "PrivateNames", "PrivateSlots", "SharedNames",
            "SharedSlot", "Slots", "Store", "Symbol", "Variable", "symbol"]
 
-#: Le numéro d'un PE : un entier, ou un couple ``(i, j)``.
+#: The number of a PE: an integer, or a pair ``(i, j)``.
 PeNumber = int | tuple[int, ...]
 
 
 class Symbol(ABC):
-    """Ce que désigne un nom : une variable, un tableau ou une fonction.
+    """What a name refers to: a variable, an array or a function.
 
-    Une méthode lève ``LookupError`` quand ce nom ne peut pas être utilisé ainsi.
+    A method raises ``LookupError`` when the name cannot be used that way.
     """
 
     @abstractmethod
     def describe(self) -> str:
-        """Ce que c'est, pour les messages : « X est un tableau »."""
+        """What it is, for the messages: "X is an array"."""
 
     def value(self, read: Callable[[Cell], Any]) -> Any:
-        """La valeur dans un calcul ; ``read`` lit une case."""
-        raise LookupError(f"{self.describe()}, pas une valeur")
+        """Its value in a computation; ``read`` reads a cell."""
+        raise LookupError(f"{self.describe()}, not a value")
 
     def argument(self, read: Callable[[Cell], Any]) -> Any:
-        """Ce que reçoit une fonction ou une procédure : une valeur, ou l'objet lui-même."""
+        """What a function or a procedure receives: a value, or the object itself."""
         return self
 
     @abstractmethod
     def target(self) -> Cell:
-        """La case que modifie ``nom = valeur``."""
+        """The cell that ``name = value`` changes."""
 
     def element(self, index: Any) -> Cell:
-        """La case ``nom[index]``."""
-        raise LookupError(f"{self.describe()}, pas un tableau")
+        """The cell ``name[index]``."""
+        raise LookupError(f"{self.describe()}, not an array")
 
     def operand(self, written: bool) -> Operand:
-        """Ce que c'est, pour du code compilé, qui peut le modifier si ``written``."""
+        """What it is for compiled code, which can change it if ``written``."""
         raise UnsupportedError(self.describe())
 
 
 class Store(ABC):
-    """Des cases numérotées à partir de 0."""
+    """Cells numbered from 0."""
 
-    #: chaque PE a-t-il les siennes ?
+    #: does each PE have its own?
     private = False
-    #: ce qu'est une case, pour les messages
-    word = "case"
+    #: what a cell is, for the messages
+    word = "cell"
 
     def __init__(self, name: str, cells: Cells) -> None:
         self.name = name
@@ -92,34 +92,34 @@ class Store(ABC):
 
     @property
     def counted(self) -> bool:
-        """Lire une case est-il un accès à la mémoire partagée ?"""
+        """Is reading a cell an access to the shared memory?"""
         return not self.private
 
     @property
     def in_tables(self) -> bool:
-        """La trace affiche-t-elle toutes ses cases après chaque pas ?"""
+        """Does the trace show all its cells after each step?"""
         return False
 
     @cached_property
     def ledger(self) -> Ledger:
-        """Les accès du code compilé à ces cases."""
+        """The accesses of the compiled code to these cells."""
         return Ledger(len(self.cells))
 
     def write(self, index: int, value: Any, parallel: bool) -> None:
-        """Modifie une case ; ``parallel`` : dans une boucle parallèle."""
+        """Change one cell; ``parallel``: in a parallel loop."""
         self.cells = self.cells.put(index, value)
 
     def patch(self, patch: Patch) -> None:
-        """Modifie plusieurs cases, dans une boucle parallèle."""
+        """Change several cells, in a parallel loop."""
         self.cells = self.cells.patch(patch)
 
     @abstractmethod
     def label(self, index: int) -> str:
-        """Le nom d'une case, dans les messages et la trace."""
+        """The name of a cell, in the messages and the trace."""
 
 
 class Cell(NamedTuple):
-    """Une case de la mémoire."""
+    """A memory cell."""
 
     store: Store
     number: int
@@ -137,7 +137,7 @@ class Cell(NamedTuple):
 
 
 class Array(Store, Symbol):
-    """Un tableau."""
+    """An array."""
 
     def __init__(self, name: str, cells: Cells, private: bool = False) -> None:
         super().__init__(name, cells)
@@ -151,19 +151,19 @@ class Array(Store, Symbol):
         return not self.private
 
     def describe(self) -> str:
-        return f"{self.name} est un tableau"
+        return f"{self.name} is an array"
 
     def target(self) -> Cell:
-        raise LookupError(f"{self.describe()} : il manque un indice")
+        raise LookupError(f"{self.describe()}: an index is missing")
 
     def element(self, index: Any) -> Cell:
         try:
             position = to_integer(index)
         except TypeError:
-            raise LookupError(f"{self.name}[{index}] : un indice est un entier "
-                              "(// est la division entière)") from None
+            raise LookupError(f"{self.name}[{index}]: an index must be an integer "
+                              "(// is the integer division)") from None
         if not 0 <= position < len(self):
-            raise LookupError(f"{self.name}[{index}] est hors du tableau (taille {len(self)})")
+            raise LookupError(f"{self.name}[{index}] is out of bounds (size {len(self)})")
         return Cell(self, position)
 
     def label(self, index: int) -> str:
@@ -174,7 +174,7 @@ class Array(Store, Symbol):
 
 
 class Slots(Store):
-    """Les cases où sont rangées des variables simples."""
+    """The cells where simple variables are stored."""
 
     word = "variable"
 
@@ -183,11 +183,11 @@ class Slots(Store):
 
 
 class SharedSlot(Slots):
-    """La case d'une variable partagée.
+    """The cell of a shared variable.
 
-    Sa valeur est diffusée à tous les PE tant qu'elle vient de la partie séquentielle : la
-    lire n'est pas un accès. Elle le devient dès qu'un PE la modifie dans une boucle
-    parallèle, jusqu'à la prochaine écriture dans la partie séquentielle.
+    Its value is broadcast to all the PEs while it comes from the sequential part: reading
+    it is not an access. It becomes one as soon as a PE changes it in a parallel loop, until
+    the next write in the sequential part.
     """
 
     def __init__(self, name: str, value: Any) -> None:
@@ -208,13 +208,13 @@ class SharedSlot(Slots):
 
 
 class PrivateSlots(Slots):
-    """Une variable privée : une case par PE."""
+    """A private variable: one cell per PE."""
 
     private = True
 
 
 class Variable(Symbol):
-    """Une variable simple, rangée dans une case."""
+    """A simple variable, stored in a cell."""
 
     __slots__ = ("_cell",)
 
@@ -222,7 +222,7 @@ class Variable(Symbol):
         self._cell = Cell(store, pe)
 
     def describe(self) -> str:
-        return f"{self._cell} est une variable"
+        return f"{self._cell} is a variable"
 
     def value(self, read: Callable[[Cell], Any]) -> Any:
         return read(self._cell)
@@ -240,52 +240,52 @@ class Variable(Symbol):
 
 
 def symbol(name: str, value: Any) -> Symbol:
-    """Ce que désignera ``name`` : un tableau ou une fonction, sinon une variable partagée."""
+    """What ``name`` will refer to: an array or a function, or else a shared variable."""
     return value if isinstance(value, Symbol) else Variable(SharedSlot(name, value))
 
 
 class Names(ABC):
-    """Ce que voient les PE."""
+    """What the PEs see."""
 
-    #: vrai dans une boucle parallèle
+    #: true in a parallel loop
     parallel = False
-    #: les numéros des PE sont-ils dans l'ordre croissant ?
+    #: are the PE numbers in ascending order?
     ascending = True
-    #: le nombre de PE, actifs ou non
+    #: the number of PEs, active or not
     size = 1
 
     @abstractmethod
     def find(self, name: str, pe: int) -> Symbol | None:
-        """Ce que désigne ce nom pour un PE, ou ``None``."""
+        """What this name refers to for a PE, or ``None``."""
 
     @abstractmethod
     def create(self, name: str, pe: int) -> Symbol:
-        """Une nouvelle variable, encore vide."""
+        """A new variable, still empty."""
 
     @abstractmethod
     def bind(self, name: str, pe: int, found: Symbol) -> None:
-        """Ce nom désigne maintenant ``found``."""
+        """This name now refers to ``found``."""
 
     @abstractmethod
     def assign(self, name: str, pe: int, value: Any) -> None:
-        """Ce nom désigne maintenant une variable qui a cette valeur."""
+        """This name now refers to a variable that has this value."""
 
     @abstractmethod
     def missing(self, name: str, default: str) -> str:
-        """Le message pour un nom qui ne désigne rien : ``default`` s'il n'a jamais existé."""
+        """The message for a name that refers to nothing: ``default`` if it never existed."""
 
     @abstractmethod
     def number(self, pe: int) -> PeNumber:
-        """Le numéro d'un PE, montré à l'utilisateur."""
+        """The number of a PE, as the user sees it."""
 
     def shares(self, names: Iterable[str]) -> bool:
-        """Ces noms désignent-ils la même chose pour tous les PE ?"""
+        """Do these names refer to the same thing for all the PEs?"""
         return True
 
     def assign_all(self, name: str, chunks: Iterable[tuple[np.ndarray, np.ndarray]]) -> None:
-        """Comme :meth:`assign`, avec des entiers, pour beaucoup de PE.
+        """Like :meth:`assign`, with integers, for many PEs.
 
-        :param chunks: des positions, et la valeur pour chacune.
+        :param chunks: positions, and the value for each of them.
         """
         for positions, values in chunks:
             for pe, value in zip(positions.tolist(), values.tolist(), strict=True):
@@ -293,20 +293,20 @@ class Names(ABC):
 
     @abstractmethod
     def forget(self, names: Iterable[str]) -> None:
-        """Retient que ces noms étaient privés, pour :meth:`missing`."""
+        """Remember that these names were private, for :meth:`missing`."""
 
     def operands(self, names: Iterable[str], written: str | None) -> dict[str, Operand]:
-        """Ce que désignent ces noms, pour du code compilé.
+        """What these names refer to, for compiled code.
 
-        :param written: celui que modifie l'instruction ; une variable est créée si besoin.
-        :raises UnsupportedError: si un nom ne désigne pas la même chose pour tous les PE,
-            ou si le code compilé ne sait pas l'utiliser.
+        :param written: the one that the statement changes; a variable is created if needed.
+        :raises UnsupportedError: if a name does not refer to the same thing for all the
+            PEs, or if the compiled code cannot use it.
         """
-        raise UnsupportedError("la partie séquentielle")
+        raise UnsupportedError("the sequential part")
 
 
 class SharedNames(Names):
-    """Ce que voit le PE de la partie séquentielle : ce qu'il crée est partagé."""
+    """What the PE of the sequential part sees: what it creates is shared."""
 
     def __init__(self, names: Mapping[str, Symbol]) -> None:
         self._names = dict(names)
@@ -330,8 +330,8 @@ class SharedNames(Names):
 
     def missing(self, name: str, default: str) -> str:
         if name in self._lost:
-            return (f"{name} n'existe plus : créée dans une boucle parallèle, elle était "
-                    "privée. Pour la partager, créez-la avant la boucle")
+            return (f"{name} no longer exists: it was created in a parallel loop, so it was "
+                    "private. To share it, create it before the loop")
         return default
 
     def number(self, pe: int) -> PeNumber:
@@ -339,12 +339,12 @@ class SharedNames(Names):
 
 
 class PrivateNames(Names):
-    """Ce que voient les PE d'une boucle parallèle : ce qu'ils créent est privé.
+    """What the PEs of a parallel loop see: what they create is private.
 
-    Une variable privée est une colonne, avec une case par PE. Elle cache la variable
-    partagée de même nom, mais seulement aux PE qui l'ont créée.
+    A private variable is a column, with one cell per PE. It hides the shared variable of
+    the same name, but only from the PEs that created it.
 
-    :param axes: les valeurs des variables de la boucle.
+    :param axes: the values of the loop variables.
     """
 
     parallel = True
@@ -362,7 +362,7 @@ class PrivateNames(Names):
 
     @property
     def own(self) -> set[str]:
-        """Les noms privés."""
+        """The private names."""
         return {*self._columns, *self._arrays}
 
     def find(self, name: str, pe: int) -> Symbol | None:

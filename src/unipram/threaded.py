@@ -1,14 +1,14 @@
-"""PRAM exécutée par ``p`` threads : chaque thread joue plusieurs PE (théorème de Brent).
+"""A PRAM run by ``p`` threads: each thread plays several PEs (Brent's theorem).
 
-Un pas de ``n`` PE est découpé en ``p`` blocs contigus de PE, un par thread ; la
-fin du pas est une barrière (on attend tous les threads). Les tableaux écrits
-pendant le pas sont doublés (voir ``unipram.synchronous``) pour que toutes
-les lectures voient la mémoire du début du pas.
+A step of ``n`` PEs is cut into ``p`` contiguous blocks of PEs, one per thread. The end
+of the step is a barrier: all the threads are waited for. The arrays written during the
+step are doubled (see ``unipram.synchronous``), so that all the reads see the memory as
+it was at the start of the step.
 
-Avec un Python classique, le GIL empêche les threads de calculer en même temps :
-le résultat est juste, mais il n'y a pas d'accélération. Avec Python 3.14t
-(sans GIL), les threads calculent vraiment en parallèle, à condition de ne pas
-partager d'objets Python très utilisés (voir ``_private``).
+With classic Python, the GIL prevents the threads from computing at the same time: the
+result is right, but there is no speedup. With Python 3.14t (without the GIL), the
+threads really compute in parallel, provided that they do not share heavily used Python
+objects (see ``_private``).
 """
 
 from __future__ import annotations
@@ -31,26 +31,25 @@ __all__ = ["ThreadedPRAM"]
 
 
 def _warn_if_gil() -> None:
-    is_enabled = getattr(sys, "_is_gil_enabled", None)  # absente avant Python 3.13
+    is_enabled = getattr(sys, "_is_gil_enabled", None)  # does not exist before Python 3.13
     if is_enabled is None or is_enabled():
-        warnings.warn("Le GIL est actif : les threads n'accéléreront pas le code Python pur. "
-                      "Utilisez Python 3.14t (sans GIL).", RuntimeWarning, stacklevel=3)
+        warnings.warn("The GIL is enabled: threads will not speed up pure Python code. "
+                      "Use Python 3.14t (without the GIL).", RuntimeWarning, stacklevel=3)
 
 
 def _private(value: Any) -> Any:
-    """Une copie de ``value`` propre au thread : même valeur, autre objet Python.
+    """A copy of ``value`` for this thread: the same value, but another Python object.
 
-    Sans GIL, le compteur de références d'un objet utilisé par plusieurs
-    threads est modifié par des opérations atomiques sur la même ligne de
-    cache. Un tableau NumPy partagé rend 8 threads plus lents qu'un seul ; un
-    entier partagé aussi (sauf les petits entiers de -5 à 256 et les
-    constantes du code, qui sont immortels). Une vue d'un tableau partage la
-    même mémoire, mais c'est un autre objet.
+    Without the GIL, when several threads use an object, they change its reference count
+    with atomic operations on the same cache line. A shared NumPy array makes 8 threads
+    slower than one. So does a shared integer, except the small integers from -5 to 256
+    and the constants of the code, which are immortal. A view of an array uses the same
+    memory, but it is another object.
     """
     if isinstance(value, np.ndarray):
         return value.view()
     if type(value) in (int, float):
-        return value + 0  # un nouvel objet (sauf pour les petits entiers, immortels)
+        return value + 0  # a new object (except for small integers, which are immortal)
     return value
 
 
@@ -62,16 +61,16 @@ def _run_block(function: Callable[..., None], first: int, last: int,
 
 
 class ThreadedPRAM(PRAM):
-    """PRAM dont les PE sont répartis sur ``nb_threads`` threads.
+    """A PRAM whose PEs are shared out among ``nb_threads`` threads.
 
-    Le modèle n'est pas vérifié (voir ``unipram.simulated.SimulatedPRAM``) ;
-    en CRCW, une écriture simultanée laisse une des valeurs écrites.
+    The model is not checked (see ``unipram.simulated.SimulatedPRAM``); in CRCW,
+    concurrent writes leave one of the written values.
     """
 
     def __init__(self, nb_threads: int | None = None) -> None:
         super().__init__()
         _warn_if_gil()
-        self.nb_threads = nb_threads or os.cpu_count() or 1  # None : tous les cœurs
+        self.nb_threads = nb_threads or os.cpu_count() or 1  # None: all the cores
         self._pool = ThreadPoolExecutor(self.nb_threads)
         self._steps = StepCache[SynchronousStep](lambda synchronous: synchronous)
         self._old: WeakKeyDictionary[PramArray, np.ndarray] = WeakKeyDictionary()
@@ -94,7 +93,7 @@ class ThreadedPRAM(PRAM):
             self._pool.submit(_run_block, synchronous.function, first, last, all_arguments)
             for first, last in pairwise(bounds)
         ]
-        wait(futures)  # barrière de fin de pas, même si un thread a échoué
+        wait(futures)  # the barrier at the end of the step, even if a thread failed
         for future in futures:
             future.result()
 

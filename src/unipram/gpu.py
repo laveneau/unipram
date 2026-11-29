@@ -1,10 +1,10 @@
-"""PRAM exécutée sur un GPU avec unigpu : un thread GPU par PE, un noyau par pas.
+"""A PRAM that runs on a GPU with unigpu: one GPU thread per PE, one kernel per step.
 
-L'instruction ``step(pe, ...)`` est réécrite en noyau (un thread par PE,
-``pe = grid(1)``) ; la fin du noyau sert de barrière entre deux pas. Comme sur
-les threads, les tableaux écrits sont doublés pour garder la sémantique
-synchrone de la PRAM. Le même programme tourne donc sur CUDA, OpenCL, Metal, ou
-sur le simulateur d'unigpu (``device="sim"``).
+The instruction ``step(pe, ...)`` is rewritten as a kernel (one thread per PE,
+``pe = grid(1)``); the end of the kernel is the barrier between two steps. As with
+threads, the written arrays are doubled to keep the synchronous semantics of the
+PRAM. The same program thus runs on CUDA, OpenCL, Metal, or on the simulator of
+unigpu (``device="sim"``).
 """
 
 from __future__ import annotations
@@ -25,8 +25,8 @@ from unipram.synchronous import StepCache, SynchronousStep
 try:
     import unigpu as gpu
 except ModuleNotFoundError as error:
-    raise ImportError('GpuPRAM utilise le paquet unigpu : python -m pip install "unipram[gpu]" '
-                      "(metal, cuda, cuda13 ou opencl à la place de gpu, selon votre GPU)"
+    raise ImportError('GpuPRAM uses the unigpu package: python -m pip install "unipram[gpu]" '
+                      "(metal, cuda, cuda13 or opencl instead of gpu, depending on your GPU)"
                       ) from error
 
 __all__ = ["GpuPRAM"]
@@ -37,12 +37,12 @@ _SIZE = "pram_nb_pe"
 
 @cache
 def _device_function(function: Callable[..., Any]) -> Any:
-    """La fonction compilée pour le GPU, une seule fois."""
+    """The function compiled for the GPU, only once."""
     return gpu.jit(device=True)(function)
 
 
 def _device_environment(environment: dict[str, Any], body: tuple[ast.stmt, ...]) -> dict[str, Any]:
-    """Environnement du noyau : les fonctions Python appelées deviennent des fonctions device."""
+    """The environment of the kernel: the Python functions it calls become device functions."""
     environment = dict(environment)
     called = {node.func.id for statement in body for node in ast.walk(statement)
               if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
@@ -54,7 +54,7 @@ def _device_environment(environment: dict[str, Any], body: tuple[ast.stmt, ...])
 
 
 def _build_kernel(synchronous: SynchronousStep) -> tuple[Any, SynchronousStep]:
-    """Le noyau unigpu d'une instruction, et l'instruction réécrite."""
+    """The unigpu kernel of an instruction, and the rewritten instruction."""
     name = f"pram_{synchronous.instruction.name}"
     source = synchronous.kernel_source(name, _GPU, _SIZE)
     environment = _device_environment(synchronous.environment, synchronous.body)
@@ -63,13 +63,13 @@ def _build_kernel(synchronous: SynchronousStep) -> tuple[Any, SynchronousStep]:
 
 
 class GpuPRAM(PRAM):
-    """PRAM dont chaque PE est un thread GPU.
+    """A PRAM where each PE is a GPU thread.
 
-    La machine garde son périphérique, même si un autre est sélectionné ensuite.
+    The machine keeps its device, even if another one is selected later.
 
-    :param device: périphérique unigpu (``"metal"``, ``"opencl"``, ``"cuda"``,
-        ``"sim"``...) ; par défaut, celui qui est sélectionné.
-    :param block_size: nombre de threads par bloc.
+    :param device: the unigpu device (``"metal"``, ``"opencl"``, ``"cuda"``,
+        ``"sim"``...); by default, the selected one.
+    :param block_size: the number of threads per block.
     """
 
     def __init__(self, device: Any = None, block_size: int = 256) -> None:
@@ -104,7 +104,7 @@ class GpuPRAM(PRAM):
         if isinstance(argument, int):
             return np.int32(argument) if -2**31 <= argument < 2**31 else np.int64(argument)
         if isinstance(argument, float):
-            return np.float32(argument)  # les GPU Apple n'ont pas de float64
+            return np.float32(argument)  # Apple GPUs do not have float64
         return argument
 
     def _snapshot(self, array: PramArray) -> Any:

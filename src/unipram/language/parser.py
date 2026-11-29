@@ -1,8 +1,8 @@
-"""Traduit le texte d'un algorithme en nœuds exécutables.
+"""Translate the text of an algorithm into nodes that can be run.
 
-Le langage est une petite partie de Python, avec une construction en plus :
-``for i in range(n) in parallel:``. Python sait déjà la lire ; on ajoute seulement
-l'écriture en majuscules, ``IN PARALLEL``.
+The language is a small part of Python, with one more construct:
+``for i in range(n) in parallel:``. Python can already read it; the only addition is
+the uppercase spelling, ``IN PARALLEL``.
 """
 
 from __future__ import annotations
@@ -62,46 +62,46 @@ _UNARY: dict[type[ast.AST], Callable[[Any], Any]] = {
 }
 
 
-#: un extrait des messages de Python ; le premier qui convient est choisi
+#: part of a Python message, and a clearer one; the first match is used
 _MESSAGES = {
-    "Maybe you meant '=='": "une comparaison s'écrit avec ==",
-    "expected ':'": "il manque « : » à la fin de la ligne",
-    "expected an indented block": "il faut décaler ce bloc vers la droite",
-    "unexpected indent": "cette ligne est trop décalée vers la droite",
-    "unindent does not match": "cette ligne n'est alignée avec aucun bloc",
-    "inconsistent use of tabs": "ne mélangez pas les tabulations et les espaces",
-    "closing parenthesis": "parenthèse ou crochet mal fermé",
-    "unmatched": "parenthèse ou crochet en trop",
-    "invalid syntax": "cette ligne n'est pas correcte",
+    "Maybe you meant '=='": "a comparison is written with ==",
+    "expected ':'": "':' is missing at the end of the line",
+    "expected an indented block": "this block must be indented to the right",
+    "unexpected indent": "this line is indented too far to the right",
+    "unindent does not match": "this line is not aligned with any block",
+    "inconsistent use of tabs": "do not mix tabs and spaces",
+    "closing parenthesis": "a parenthesis or bracket is not closed correctly",
+    "unmatched": "there is one closing parenthesis or bracket too many",
+    "invalid syntax": "this line is not correct",
 }
 
-#: les fonctions réservées à un endroit précis
+#: the functions that can only be used in one place
 _MISPLACED = {
-    "array": "un tableau se crée sur sa propre ligne : T = array(taille)",
-    "range": "range s'écrit seulement dans une boucle for",
-    "product": "product s'écrit seulement dans une boucle parallèle : "
+    "array": "an array is created on its own line: T = array(size)",
+    "range": "range can only be used in a for loop",
+    "product": "product can only be used in a parallel loop: "
                "for i, j in product(range(n), range(n)) in parallel:",
 }
 
 
 def parse(source: str, environment: Mapping[str, Symbol]) -> dict[str, Procedure]:
-    """Les procédures de ``source``, par leur nom ; elles voient aussi ``environment``.
+    """The procedures of ``source``, by name; they also see ``environment``.
 
-    :raises PramSyntaxError: si le texte n'est pas un algorithme.
+    :raises PramSyntaxError: if the text is not an algorithm.
     """
     lines = _Lines(source)
     try:
         return _procedures(ast.parse(_lowercase_parallel(source)), lines, environment)
     except SyntaxError as error:
-        raise PramSyntaxError(lines[error.lineno or 1], _in_french(error.msg)) from error
+        raise PramSyntaxError(lines[error.lineno or 1], _clearer(error.msg)) from error
     except tokenize.TokenError as error:
-        raise PramSyntaxError(lines[error.args[1][0]], "parenthèse ou texte pas fermé") from error
+        raise PramSyntaxError(lines[error.args[1][0]], "parenthesis or text not closed") from error
     except _RefusedError as error:
         raise PramSyntaxError(lines[error.number], str(error)) from error
 
 
 class _Lines:
-    """Les lignes d'un texte ; la première porte le numéro 1."""
+    """The lines of a text; the first one has number 1."""
 
     def __init__(self, source: str) -> None:
         self._texts = dict(enumerate(map(str.strip, source.splitlines()), start=1))
@@ -111,7 +111,7 @@ class _Lines:
 
 
 class _RefusedError(Exception):
-    """Python accepte la ligne ``number``, mais pas ce langage."""
+    """Python accepts line ``number``, but this language does not."""
 
     def __init__(self, number: int, message: str) -> None:
         super().__init__(message)
@@ -126,23 +126,23 @@ def _procedures(module: ast.Module, lines: _Lines,
         if isinstance(statement, ast.FunctionDef):
             procedures[statement.name] = _procedure(statement, lines, shared)
         elif not _is_text(statement):
-            _refuse(statement, "un algorithme s'écrit dans une fonction : def nom(paramètres):")
+            _refuse(statement, "an algorithm is written in a function: def name(parameters):")
     if not procedures:
-        raise _RefusedError(1, "il n'y a aucun algorithme : def nom(paramètres):")
-    shared.update(procedures)  # une procédure peut en appeler une autre, écrite plus bas
+        raise _RefusedError(1, "there is no algorithm: def name(parameters):")
+    shared.update(procedures)  # a procedure can call another one, written further down
     return procedures
 
 
-def _in_french(message: str) -> str:
-    """Les messages de Python les plus courants, en français ; les autres ne changent pas."""
-    return next((french for english, french in _MESSAGES.items()
-                 if english in message), message)
+def _clearer(message: str) -> str:
+    """A clearer text for the most common messages of Python; the others do not change."""
+    return next((clear for found, clear in _MESSAGES.items()
+                 if found in message), message)
 
 
 def _lowercase_parallel(source: str) -> str:
-    """Écrit ``IN PARALLEL`` en minuscules, hors des textes et des commentaires.
+    """Write ``IN PARALLEL`` in lowercase, outside texts and comments.
 
-    :raises _RefusedError: si ``parallel`` est mal écrit.
+    :raises _RefusedError: if ``parallel`` is misspelled.
     """
     lines = source.splitlines(keepends=True)
     tokens = tokenize.generate_tokens(io.StringIO(source).readline)
@@ -155,7 +155,7 @@ def _lowercase_parallel(source: str) -> str:
                 lines[row - 1] = line[:start] + token.string.lower() + line[end:]
         elif first.string.lower() == "in" and difflib.get_close_matches(
                 second.string.lower(), ["parallel"], cutoff=0.8):
-            raise _RefusedError(first.start[0], f"« {second.string} » : écrivez IN PARALLEL")
+            raise _RefusedError(first.start[0], f'"{second.string}": write IN PARALLEL')
     return "".join(lines)
 
 
@@ -164,7 +164,7 @@ def _procedure(tree: ast.FunctionDef, lines: _Lines,
     arguments = tree.args
     if (tree.decorator_list or arguments.vararg or arguments.kwarg or arguments.kwonlyargs
             or arguments.defaults or arguments.posonlyargs):
-        _refuse(tree, "une procédure n'a que des paramètres simples")
+        _refuse(tree, "a procedure can only have simple parameters")
     return Procedure(tree.name, [argument.arg for argument in arguments.args],
                      _Statements(lines, parallel=False).block(tree.body), environment)
 
@@ -177,11 +177,11 @@ def _is_text(statement: ast.stmt) -> bool:
 def _refuse(node: ast.AST, message: str = "") -> NoReturn:
     line = getattr(node, "lineno", 1)
     text = ast.unparse(node).splitlines()[0]
-    raise _RefusedError(line, message or f"« {text} » n'existe pas dans ce langage")
+    raise _RefusedError(line, message or f'"{text}" does not exist in this language')
 
 
 class _Expressions(ast.NodeVisitor):
-    """Traduit les expressions ; une méthode par sorte d'expression."""
+    """Translates expressions; one method per kind of expression."""
 
     def visit(self, node: ast.AST) -> Expression:
         method = getattr(self, f"visit_{type(node).__name__}", None)
@@ -200,14 +200,14 @@ class _Expressions(ast.NodeVisitor):
 
     def visit_Name(self, node: ast.Name) -> Target:
         if node.id == "parallel":
-            _refuse(node, "« in parallel » se place à la fin d'une ligne for")
+            _refuse(node, '"in parallel" goes at the end of a for line')
         return Name(node.id)
 
     def visit_Subscript(self, node: ast.Subscript) -> Target:
         if not isinstance(node.value, ast.Name):
-            _refuse(node, "un tableau n'a qu'un indice : T[i]")
+            _refuse(node, "an array only has one index: T[i]")
         if isinstance(node.slice, (ast.Slice, ast.Tuple)):
-            _refuse(node, "un PE accède à une seule case à la fois, avec un seul indice")
+            _refuse(node, "a PE accesses one cell at a time, with a single index")
         return Element(node.value.id, self.visit(node.slice))
 
     def visit_BinOp(self, node: ast.BinOp) -> Expression:
@@ -228,7 +228,7 @@ class _Expressions(ast.NodeVisitor):
             _refuse(node)
         if any(isinstance(op, (ast.Is, ast.IsNot)) and not _is_none(right)
                for op, right in zip(node.ops, node.comparators, strict=True)):
-            _refuse(node, "« is » s'utilise seulement avec None ; pour comparer, écrivez ==")
+            _refuse(node, '"is" can only be used with None; to compare, write ==')
         values = self.all([node.left, *node.comparators])
         tests = [Binary(_BINARY[type(op)], left, right) for op, (left, right)
                  in zip(node.ops, itertools.pairwise(values), strict=True)]
@@ -246,7 +246,7 @@ class _Expressions(ast.NodeVisitor):
 
 
 class _Statements:
-    """Traduit les instructions ; ``parallel`` : dans une boucle parallèle."""
+    """Translates statements; ``parallel``: in a parallel loop."""
 
     def __init__(self, lines: _Lines, parallel: bool) -> None:
         self._lines = lines
@@ -265,7 +265,7 @@ class _Statements:
 
     def _sequential_only(self, node: ast.stmt, what: str) -> None:
         if self._parallel:
-            _refuse(node, f"pas de {what} dans une boucle parallèle")
+            _refuse(node, f"{what} is not allowed in a parallel loop")
 
     def _Pass(self, node: ast.Pass) -> Statement:
         return Pass(self._lines[node.lineno])
@@ -274,12 +274,12 @@ class _Statements:
         if _is_text(node):
             return Pass(self._lines[node.lineno])
         if not isinstance(node.value, ast.Call):
-            _refuse(node, "cette ligne ne fait rien")
+            _refuse(node, "this line does nothing")
         return Launch(self._lines[node.lineno], None, self._expressions.visit_Call(node.value))
 
     def _Assign(self, node: ast.Assign) -> Statement:
         if len(node.targets) != 1:
-            _refuse(node, "une seule affectation par ligne")
+            _refuse(node, "only one assignment per line")
         target, value = self._target(node.targets[0]), node.value
         if not isinstance(value, ast.Call):
             return Assign(self._lines[node.lineno], target, self._expressions.visit(value))
@@ -289,7 +289,7 @@ class _Statements:
 
     def _creation(self, node: ast.stmt, target: Target, call: ast.Call) -> Statement:
         if not isinstance(target, Name) or call.keywords or len(call.args) not in (1, 2):
-            _refuse(node, "écrivez T = array(taille) ou T = array(taille, valeur)")
+            _refuse(node, "write T = array(size) or T = array(size, value)")
         size, value = [*self._expressions.all(call.args), Constant(EMPTY)][:2]
         return Allocate(self._lines[node.lineno], target.name, size, value)
 
@@ -306,7 +306,7 @@ class _Statements:
 
     def _While(self, node: ast.While) -> Statement:
         if node.orelse:
-            _refuse(node, "while n'a pas de else")
+            _refuse(node, "while cannot have an else")
         return While(self._lines[node.lineno], self._expressions.visit(node.test),
                      self.block(node.body))
 
@@ -317,16 +317,16 @@ class _Statements:
 
     def _For(self, node: ast.For) -> Statement:
         if node.orelse:
-            _refuse(node, "for n'a pas de else")
+            _refuse(node, "for cannot have an else")
         source = node.iter
         if (isinstance(source, ast.Compare) and isinstance(source.comparators[-1], ast.Name)
                 and source.comparators[-1].id == "parallel"):
             if len(source.ops) != 1 or not isinstance(source.ops[0], ast.In):
-                _refuse(node, "écrivez for i in range(n) in parallel:")
-            self._sequential_only(node, "boucle parallèle")
+                _refuse(node, "write for i in range(n) in parallel:")
+            self._sequential_only(node, "a parallel loop")
             return self._parallel_for(node, source.left)
         if not isinstance(node.target, ast.Name):
-            _refuse(node, "une boucle séquentielle a une seule variable")
+            _refuse(node, "a sequential loop has only one variable")
         return Repeat(self._lines[node.lineno], node.target.id, self._range(source),
                       self.block(node.body))
 
@@ -335,18 +335,18 @@ class _Statements:
         ranges = source.args if _calls(source, "product") else [source]
         names = [target.id for target in targets if isinstance(target, ast.Name)]
         if not len(names) == len(targets) == len(ranges):
-            _refuse(node, "il faut autant de variables que de range : "
+            _refuse(node, "there must be as many variables as ranges: "
                           "for i, j in product(range(n), range(n)) in parallel:")
         if len(set(names)) < len(names):
-            _refuse(node, "chaque variable de la boucle a son propre nom")
+            _refuse(node, "each variable of the loop needs its own name")
         return Parallel(self._lines[node.lineno], names, [self._range(values) for values in ranges],
                         _Statements(self._lines, parallel=True).block(node.body))
 
     def _range(self, node: ast.expr) -> Interval:
         if not _calls(node, "range"):
-            _refuse(node, "une boucle for parcourt un range(...)")
+            _refuse(node, "a for loop goes over a range(...)")
         if node.keywords or len(node.args) not in (1, 2, 3):
-            _refuse(node, "écrivez range(fin), range(début, fin) ou range(début, fin, pas)")
+            _refuse(node, "write range(stop), range(start, stop) or range(start, stop, step)")
         return Interval(self._expressions.all(node.args))
 
     def _target(self, node: ast.expr) -> Target:
@@ -354,7 +354,7 @@ class _Statements:
             return self._expressions.visit_Name(node)
         if isinstance(node, ast.Subscript):
             return self._expressions.visit_Subscript(node)
-        _refuse(node, "on ne peut modifier qu'une variable ou une case : v = ..., T[i] = ...")
+        _refuse(node, "only a variable or a cell can be changed: v = ..., T[i] = ...")
 
 
 def _is_none(node: ast.expr) -> bool:

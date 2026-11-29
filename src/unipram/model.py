@@ -1,4 +1,4 @@
-"""Les modèles de concurrence de la PRAM (cours 2)."""
+"""The concurrency models of the PRAM."""
 
 from __future__ import annotations
 
@@ -13,10 +13,10 @@ __all__ = ["AccessViolation", "Model"]
 
 @dataclass(frozen=True)
 class Model:
-    """Un modèle dit si plusieurs PE peuvent lire, ou écrire, la même case dans un pas.
+    """Says whether several PEs can read, or write, the same cell in one step.
 
-    C'est une simple valeur : le simulateur ne connaît aucun modèle en particulier.
-    On peut donc en ajouter un sans rien modifier, par exemple
+    A model is a plain value: the simulator does not know any particular model. New
+    ones can be added without any other change, for example
     ``Model("ERCW", concurrent_reads=False, concurrent_writes=True)``.
     """
 
@@ -24,15 +24,15 @@ class Model:
     concurrent_reads: bool
     concurrent_writes: bool
 
-    #: lecture exclusive, écriture exclusive
+    #: exclusive read, exclusive write
     EREW: ClassVar[Model]
-    #: lecture concurrente, écriture exclusive
+    #: concurrent read, exclusive write
     CREW: ClassVar[Model]
-    #: lecture et écriture concurrentes (voir ``unipram.writes``)
+    #: concurrent read, concurrent write (see ``unipram.writes``)
     CRCW: ClassVar[Model]
 
     def allows(self, readers: int, writers: int) -> bool:
-        """Une case peut-elle avoir autant de lecteurs et d'écrivains dans un pas ?"""
+        """Can a cell have that many readers and writers in one step?"""
         return ((self.concurrent_reads or readers <= 1)
                 and (self.concurrent_writes or writers <= 1))
 
@@ -43,12 +43,12 @@ Model.CRCW = Model("CRCW", concurrent_reads=True, concurrent_writes=True)
 
 
 class AccessViolation(RuntimeError):
-    """Levée quand un pas ne respecte pas le modèle.
+    """Raised when a step does not respect the model.
 
-    :param culprits: les PE responsables.
+    :param culprits: the PEs that caused it.
     """
 
-    #: dans le langage du cours, la ligne fautive
+    #: in the PRAM language, the faulty line
     line: SourceLine | None = None
 
     def __init__(self, message: str, culprits: Iterable[Any] = ()) -> None:

@@ -1,4 +1,4 @@
-"""Les variables et les tableaux du langage, et les noms qui les désignent."""
+"""The variables and arrays of the language, and the names that refer to them."""
 
 import numpy as np
 import pytest
@@ -42,7 +42,7 @@ def private(shared):
     return PrivateNames({"i": range(3)}, shared)
 
 
-# ---- variables et tableaux -------------------------------------------------------------
+# ---- variables and arrays --------------------------------------------------------------
 
 def test_a_shared_variable_is_free_to_read_until_a_pe_changes_it():
     slot = SharedSlot("v", 1)
@@ -64,14 +64,14 @@ def test_private_memory_is_never_counted():
 def test_an_array_gives_its_cells(index):
     cell = array_of(10, 11, 12).element(index)
     assert cell.value == 10 + index and str(cell) == f"T[{index}]"
-    assert cell.title == f"case T[{index}]"
+    assert cell.title == f"cell T[{index}]"
 
 
 @pytest.mark.parametrize("index, message", [
-    (3, r"T\[3\] est hors du tableau \(taille 3\)"),
-    (-1, r"T\[-1\] est hors du tableau"),
-    (1.0, r"T\[1.0\] : un indice est un entier"),
-    (None, r"T\[None\] : un indice est un entier"),
+    (3, r"T\[3\] is out of bounds \(size 3\)"),
+    (-1, r"T\[-1\] is out of bounds"),
+    (1.0, r"T\[1.0\]: an index must be an integer"),
+    (None, r"T\[None\]: an index must be an integer"),
 ])
 def test_a_wrong_index_is_refused(index, message):
     with pytest.raises(LookupError, match=message):
@@ -80,9 +80,9 @@ def test_a_wrong_index_is_refused(index, message):
 
 def test_an_array_is_not_a_value():
     array = array_of(1, 2)
-    with pytest.raises(LookupError, match="T est un tableau, pas une valeur"):
+    with pytest.raises(LookupError, match="T is an array, not a value"):
         array.value(content)
-    with pytest.raises(LookupError, match="il manque un indice"):
+    with pytest.raises(LookupError, match="an index is missing"):
         array.target()
     assert array.argument(content) is array
 
@@ -94,7 +94,7 @@ def test_a_variable_is_not_an_array():
     assert str(variable.target()) == "v" and variable.target().title == "variable v"
     assert variable.value(lambda cell: cell.value + 1) == 8
     assert variable.argument(content) == 7
-    with pytest.raises(LookupError, match="v est une variable, pas un tableau"):
+    with pytest.raises(LookupError, match="v is a variable, not an array"):
         variable.element(0)
 
 
@@ -108,7 +108,7 @@ def test_symbol_keeps_arrays_and_makes_variables():
     assert symbol("X", 3).value(content) == 3
 
 
-# ---- noms ------------------------------------------------------------------------------
+# ---- names -----------------------------------------------------------------------------
 
 def test_a_private_variable_hides_the_shared_one_only_for_its_pe(private):
     private.assign("n", 1, 7)
@@ -152,9 +152,9 @@ def test_lost_private_names_have_their_own_message(shared, private):
     private.bind("U", 0, array_of(1, private=True))
     assert private.own == {"i", "t", "U"}
     private.forget(private.own)
-    assert "elle était privée" in private.missing("U", "inconnu")
-    assert "elle était privée" in shared.missing("t", "inconnu")
-    assert shared.missing("z", "inconnu") == "inconnu"
+    assert "it was private" in private.missing("U", "unknown")
+    assert "it was private" in shared.missing("t", "unknown")
+    assert shared.missing("z", "unknown") == "unknown"
 
 
 def test_names_are_shared_unless_one_is_private(shared, private):
@@ -162,7 +162,7 @@ def test_names_are_shared_unless_one_is_private(shared, private):
     assert not private.shares({"n", "i"})
 
 
-# ---- pour le code compilé ----------------------------------------------------------------
+# ---- for compiled code -------------------------------------------------------------------
 
 def test_compiled_code_receives_the_right_operands(private):
     private.assign("t", 0, 1.5)
@@ -179,9 +179,9 @@ def test_a_changed_shared_variable_is_no_longer_broadcast(private):
 
 
 @pytest.mark.parametrize("prepare, name", [
-    (lambda names: names.assign("n", 0, 1), "n"),                     # privée pour un seul PE
+    (lambda names: names.assign("n", 0, 1), "n"),                     # private for only one PE
     (lambda names: names.bind("t", 0, array_of(1, private=True)), "t"),
-    (lambda names: None, "inconnu"),
+    (lambda names: None, "unknown"),
 ])
 def test_the_interpreter_is_needed_when_the_name_is_not_the_same_for_all(
         private, prepare, name):
@@ -203,7 +203,7 @@ def test_values_without_a_type_need_the_interpreter(found):
 
 
 def test_an_index_too_large_needs_the_interpreter():
-    with pytest.raises(UnsupportedError, match="trop grand"):
+    with pytest.raises(UnsupportedError, match="too large"):
         AxisOperand(AxisCells(range(2**70, 2**70 + 1), 1, 1))
 
 

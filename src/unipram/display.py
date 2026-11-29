@@ -1,4 +1,4 @@
-"""La mise en forme commune des traces : tableaux et listes abrégés avec « ... »."""
+"""How traces are laid out: arrays and lists, shortened with "..."."""
 
 from __future__ import annotations
 
@@ -7,41 +7,46 @@ from typing import Any
 
 import numpy as np
 
-__all__ = ["CellTable", "shorten", "text_of"]
+__all__ = ["CellTable", "counted", "shorten", "text_of"]
 
 
 def shorten[T](items: Sequence[T], limit: int) -> list[T | None]:
-    """Les premiers et le dernier élément s'il y en a trop ; ``None`` veut dire « ... »."""
+    """The first items and the last one if there are too many; ``None`` means "..."."""
     if len(items) <= limit:
         return list(items)
     return [*items[:limit - 1], None, items[-1]]
 
 
+def counted(count: int, noun: str) -> str:
+    """A number and its noun: "1 PE", "2 PEs"."""
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+
+
 def text_of(value: object) -> str:
-    """Une valeur en texte, avec au plus 4 chiffres significatifs pour un réel."""
+    """A value as text, with at most 4 significant digits for a real number."""
     return f"{value:.4g}" if isinstance(value, (float, np.floating)) else str(value)
 
 
 class CellTable:
-    """Montre un tableau avant et après un pas ; les cases modifiées sont [entourées]."""
+    """Show an array before and after a step; the changed cells are [in brackets]."""
 
     def __init__(self, max_cells: int) -> None:
         self.max_cells = max_cells
 
     def lines(self, label: str, before: Sequence[Any] | np.ndarray,
               after: Sequence[Any] | np.ndarray | None, written: Collection[int]) -> list[str]:
-        """Les indices, puis le tableau.
+        """The indices, then the array.
 
-        :param after: ``None`` si le pas a échoué ; il faut alors un seul état.
-        :param written: les cases écrites pendant le pas.
+        :param after: ``None`` if the step failed; there is then only one state to show.
+        :param written: the cells written during the step.
         """
         indices = self._chosen_cells(len(before))
-        rows = [("case", [".." if i is None else str(i) for i in indices])]
+        rows = [("cell", [".." if i is None else str(i) for i in indices])]
         changed: set[int] = set()
         if written and after is not None:
             changed = {i for i in written if before[i] != after[i]}
-            rows += [(f"{label} avant", _cells(before, indices, set())),
-                     (f"{label} après", _cells(after, indices, changed))]
+            rows += [(f"{label} before", _cells(before, indices, set())),
+                     (f"{label} after", _cells(after, indices, changed))]
         else:
             rows.append((label, _cells(before, indices, set())))
         widths = [max(len(cells[k]) for _, cells in rows) for k in range(len(indices))]
@@ -50,7 +55,7 @@ class CellTable:
                                                   in zip(cells, widths, strict=True))
                  for name, cells in rows]
         hidden = len(changed - set(indices))
-        return lines + ([f"({hidden} autres cases modifiées)"] if hidden else [])
+        return lines + ([f"({hidden} other changed cells)"] if hidden else [])
 
     def _chosen_cells(self, size: int) -> list[int | None]:
         if size <= self.max_cells:

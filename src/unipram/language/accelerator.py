@@ -1,7 +1,7 @@
-"""L'accélérateur : il compile avec numba les actions que beaucoup de PE exécutent.
+"""The accelerator: uses numba to compile the actions that many PEs run.
 
-Compiler prend du temps : les petits calculs restent interprétés. Si le code compilé ne peut
-pas faire un pas comme Python, l'interpréteur fait ce pas.
+Compiling takes time, so small runs stay interpreted. If the compiled code cannot do a
+step exactly like Python, the interpreter does this step.
 """
 
 from __future__ import annotations
@@ -34,66 +34,66 @@ from unipram.model import Model
 
 __all__ = ["Accelerator", "Engine", "NoAccelerator", "compiled"]
 
-#: Plus grand que toutes les signatures.
+#: Larger than all the signatures.
 NEVER = (1 << 63) - 1
 
-#: Le plus grand nombre de PE fautifs donnés par une erreur.
+#: The largest number of faulty PEs given by an error.
 MAX_CULPRITS = 1 << 16
 
 Loop = Callable[..., int]
 
 
 def compiled(function: Loop) -> Loop:
-    """La même fonction, compilée par numba."""
-    import numba  # long à importer, et souvent inutile
+    """The same function, compiled by numba."""
+    import numba  # slow to import, and often not needed
 
     loop: Loop = numba.njit(nogil=True, error_model="numpy")(function)
     return loop
 
 
 def _allows(model: Model, access: Access, count: int) -> bool:
-    """Autant de PE peuvent-ils utiliser la même case ?"""
+    """Can that many PEs use the same cell?"""
     return model.allows(*((count, 0) if access is Access.READ else (0, count)))
 
 
 def _refuse(step: Step, interpreter: Interpreter, run: Run, access: Access,
             again: Run) -> None:
-    """Lève la même erreur que l'interpréteur, pour un accès que le modèle refuse.
+    """Raise the same error as the interpreter, for an access that the model refuses.
 
-    Le premier PE fautif donne les cases possibles. On exécute ensuite de nouveau le code,
-    sans modifier la mémoire, pour trouver tous les PE qui utilisent la case.
+    The first faulty PE gives the possible cells. The code then runs again, without
+    changing the memory, to find all the PEs that use the cell.
 
-    :raises AccessViolation: si la case est trouvée.
+    :raises AccessViolation: if the cell is found.
     """
     first = int(run.marks[access]) - run.base
     for cell in interpreter.trial(step, first).cells(access):
         pes, count = again.users(access, cell)
         if not _allows(interpreter.referee.model, access, count):
             interpreter.forbid(step, cell, access, pes, count)
-        if count > 1:  # des valeurs différentes : la politique d'écriture les refuse
+        if count > 1:  # different values: the write policy refuses them
             pes = sorted({*pes, int(run.marks[Mark.OTHER]) - run.base})
             interpreter.decide(step, Record(writes=[
                 write for pe in pes for write in interpreter.trial(step, pe).writes]))
 
 
 class Engine:
-    """Ce qui peut faire un pas plus vite que l'interpréteur ; par défaut, rien."""
+    """What can do a step faster than the interpreter; by default, nothing."""
 
     def step(self, step: Step, interpreter: Interpreter) -> Split | None:
-        """Fait un pas comme ``interpreter``, ou ne change rien et retourne ``None``."""
+        """Do a step like ``interpreter``, or change nothing and return ``None``."""
         return None
 
     def turns(self, place: Place, action: Action) -> Turns | None:
-        """Les tours d'une boucle ``for`` dont ``action`` calcule les bornes, ou ``None``."""
+        """The turns of a ``for`` loop whose bounds are computed by ``action``, or ``None``."""
         return None
 
 
 class NoAccelerator(Engine):
-    """Tout est interprété."""
+    """Everything is interpreted."""
 
 
 class Kernel:
-    """Une action compilée, pour certains types de données."""
+    """An action compiled for given types of data."""
 
     def __init__(self, action: Action, operands: Mapping[str, Operand], reads: ReadRule,
                  writes: WriteRule, compiler: Callable[[Loop], Loop]) -> None:
@@ -102,15 +102,15 @@ class Kernel:
         names: dict[str, Any] = dict(GLOBALS)
         exec(compile(code.source, "<unipram>", "exec"), names)
         self.loop = compiler(names["kernel"])
-        # ne pas garder code : il connaît les données de cette exécution
+        # do not keep code: it knows the data of this run
         self.parameters = list(code.parameters.values())
         self.written = code.written
 
 
 class Run:
-    """Une exécution d'un code compilé par une équipe.
+    """A team runs some compiled code.
 
-    :param base: la plus petite signature ; celle d'un PE ajoute sa position.
+    :param base: the smallest signature; a PE adds its position to get its own.
     """
 
     def __init__(self, kernel: Kernel, operands: Mapping[str, Operand], members: Members,
@@ -126,7 +126,7 @@ class Run:
                       for parameter in kernel.parameters]
 
     def users(self, access: Access, cell: Cell) -> tuple[list[int], int]:
-        """Les premiers PE qui utilisent cette case, et le nombre total de ces PE."""
+        """The first PEs that use this cell, and the total number of these PEs."""
         pes: list[int] = []
         count = 0
         for _ in self.blocks(access.site(cell.store), cell.number):
@@ -137,12 +137,12 @@ class Run:
         return pes, count
 
     def blocks(self, site: int = -1, cell: int = -1) -> Iterator[tuple[Block, int]]:
-        """Chaque bloc, après son exécution, et le nombre de PE qui répondent oui.
+        """Each block, after it has run, and the number of PEs that answer yes.
 
-        Ce nombre est négatif si le code refuse ce bloc.
+        This number is negative if the code refuses this block.
 
-        :param site: la sorte d'accès à surveiller (voir ``Access.site``).
-        :param cell: la case à surveiller.
+        :param site: the kind of access to watch (see ``Access.site``).
+        :param cell: the cell to watch.
         """
         for start, offsets in self.members.blocks():
             yield (start, offsets), self._loop(
@@ -151,17 +151,17 @@ class Run:
 
 
 class Accelerator(Engine):
-    """Compile une action quand assez de PE l'ont exécutée.
+    """Compiles an action once enough PEs have run it.
 
-    Deux durées comptent : le premier import de numba, puis la compilation de chaque action.
-    On n'attend pas beaucoup plus longtemps que ce qu'elles coûtent.
+    Two delays matter: the first import of numba, then the compilation of each action.
+    The accelerator does not wait much longer than what they cost.
 
-    Plusieurs threads peuvent utiliser le même accélérateur.
+    Several threads can use the same accelerator.
 
-    :param start: le travail de toutes les actions avant de commencer à compiler.
-    :param work: le travail d'une action avant de la compiler.
-    :param team: s'il y a moins de PE, un pas est interprété.
-    :param compiler: compile la boucle.
+    :param start: the work of all the actions before anything is compiled.
+    :param work: the work of an action before it is compiled.
+    :param team: a step with fewer PEs is interpreted.
+    :param compiler: compiles the loop.
     """
 
     def __init__(self, start: int = 1 << 18, work: int = 1 << 16, team: int = 16,
@@ -192,12 +192,12 @@ class Accelerator(Engine):
         for (start, offsets), chosen in run.blocks():
             if chosen < 0:
                 for pe in (start + offsets.astype(np.int64)).tolist():
-                    interpreter.trial(step, pe)  # l'erreur d'un PE, s'il y en a une
+                    interpreter.trial(step, pe)  # the error of a PE, if there is one
                 return None
             rest = offsets.size - chosen
             yes.append((start, run.yes[:chosen].copy() if rest else offsets))
             no.append((start, run.no[:rest].copy() if chosen else offsets))
-        for access in (Access.WRITE, Access.READ):  # dans l'ordre de l'arbitre
+        for access in (Access.WRITE, Access.READ):  # in the order of the referee
             if run.marks[access] != NEVER:
                 if team.names.ascending:
                     _refuse(step, interpreter, run, access, self._run(kernel, operands, team))
@@ -228,7 +228,7 @@ class Accelerator(Engine):
         return BlockTurns(team.names, ranges)
 
     def _is_worth(self, action: Action, size: int) -> bool:
-        """Faut-il compiler cette action, que ``size`` PE vont exécuter ?"""
+        """Should this action, which ``size`` PEs are about to run, be compiled?"""
         if size < self._team:
             return False
         self._total += size
@@ -237,7 +237,7 @@ class Accelerator(Engine):
 
     def _kernel(self, action: Action, operands: Mapping[str, Operand], reads: ReadRule,
                 writes: WriteRule) -> Kernel:
-        """L'action compilée : une seule fois pour les mêmes types et les mêmes règles."""
+        """The compiled action: only once for the same types and the same rules."""
         kernels = self._kernels.setdefault(action, {})
         key = (reads, writes, *(operand.key for operand in operands.values()))
         if key not in kernels:
@@ -245,9 +245,9 @@ class Accelerator(Engine):
             kernels[key] = Kernel(action, operands, reads, writes, self._compiler)
         kernel = kernels[key]
         if kernel is None:
-            raise UnsupportedError("déjà essayé")
+            raise UnsupportedError("already tried")
         return kernel
 
     def _run(self, kernel: Kernel, operands: Mapping[str, Operand], team: Team) -> Run:
-        """Une exécution, avec des signatures qui n'ont jamais servi."""
+        """A run, with signatures that have never been used."""
         return Run(kernel, operands, team.members, self._signatures.take(team.names.size))

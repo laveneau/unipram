@@ -1,4 +1,4 @@
-"""Les PE actifs, et les tours de leurs boucles ``for``."""
+"""The active PEs, and the turns of their ``for`` loops."""
 
 import numpy as np
 import pytest
@@ -33,7 +33,7 @@ def test_only_keeps_the_names():
 
 
 def played(turns, names):
-    """Pour chaque tour, la valeur de ``k`` de chaque PE actif."""
+    """For each turn, the value of ``k`` for each active PE."""
     return [{pe: names.find("k", pe).value(lambda cell: cell.value) for pe in members}
             for members in turns.play("k")]
 

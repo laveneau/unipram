@@ -1,4 +1,4 @@
-/* Dans un tableau, un nom de classe ne se coupe pas en deux. */
+/* In a table, the name of a class stays on one line. */
 .md-typeset td:first-child code {
   white-space: nowrap;
   word-break: normal;

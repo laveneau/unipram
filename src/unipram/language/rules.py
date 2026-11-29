@@ -1,7 +1,7 @@
-"""Le contrôle des accès, dans le code compilé.
+"""How accesses are checked, in compiled code.
 
-Chaque PE signe les cases qu'il utilise (voir ``Ledger``). Une case signée par un autre PE
-pendant le même pas est donc lue, ou écrite, par plusieurs PE.
+Each PE signs the cells it uses (see ``Ledger``). If a cell was signed by another PE
+during the same step, then several PEs read it, or write to it.
 """
 
 from __future__ import annotations
@@ -28,14 +28,14 @@ __all__ = ["ANY_READ", "EXCLUSIVE_READ", "EXCLUSIVE_WRITE", "NO_READ", "read_rul
 
 
 class AnyRead(ReadRule):
-    """Plusieurs PE peuvent lire la même case."""
+    """Several PEs can read the same cell."""
 
     def check(self, code: Code, name: str, cell: str) -> None:
         pass
 
 
 class ExclusiveRead(ReadRule):
-    """Une case est lue par un seul PE ; il peut la lire plusieurs fois."""
+    """Only one PE reads a cell; it can read it several times."""
 
     def check(self, code: Code, name: str, cell: str) -> None:
         readers = code.parameter(name, "readers", lambda own: own.ledger.readers)
@@ -48,14 +48,14 @@ class ExclusiveRead(ReadRule):
 
 
 class NoRead(ReadRule):
-    """La mémoire partagée ne peut pas être lue ici : l'interpréteur dira pourquoi."""
+    """The shared memory cannot be read here: the interpreter will say why."""
 
     def check(self, code: Code, name: str, cell: str) -> None:
-        raise UnsupportedError(f"lecture de {name}")
+        raise UnsupportedError(f"read of {name}")
 
 
 def _refuse(code: Code, writer: str) -> None:
-    """Note l'auteur de la première écriture dans une case refusée, et le PE actuel."""
+    """Record who first wrote to a refused cell, and the current PE."""
     first = f"marks[{Mark.WRITE:d}]"
     with code.block(f"if {writer} < {first}:"):
         code.line(f"{first} = {writer}")
@@ -63,21 +63,21 @@ def _refuse(code: Code, writer: str) -> None:
 
 
 class ExclusiveWrite(WriteRule):
-    """Une case est écrite par un seul PE."""
+    """Only one PE writes to a cell."""
 
     def again(self, code: Code, old: Value, new: Value, writer: str) -> None:
         _refuse(code, writer)
 
 
 class FirstWrite(WriteRule):
-    """La valeur du premier PE est gardée."""
+    """The value of the first PE is kept."""
 
     def again(self, code: Code, old: Value, new: Value, writer: str) -> None:
         code.line("pass")
 
 
 class SameWrite(WriteRule):
-    """Les valeurs doivent être identiques."""
+    """The values must be the same."""
 
     def again(self, code: Code, old: Value, new: Value, writer: str) -> None:
         with code.block(f"if {old.state} != {new.state} or "
@@ -87,14 +87,14 @@ class SameWrite(WriteRule):
 
 @dataclass(frozen=True)
 class MergedWrite(WriteRule):
-    """Les valeurs sont fusionnées, dans l'ordre des PE."""
+    """The values are merged, in the order of the PEs."""
 
     operator: Callable[[Any, Any], Any]
 
     def again(self, code: Code, old: Value, new: Value, writer: str) -> None:
         merged = calculate(code, self.operator, old, new)
         if merged.kind is not old.kind:
-            raise UnsupportedError("la fusion change de type")
+            raise UnsupportedError("the merge changes the type")
         code.line(f"{old.text} = {merged.text}")
 
 
@@ -103,7 +103,7 @@ EXCLUSIVE_WRITE, FIRST_WRITE, SAME_WRITE = ExclusiveWrite(), FirstWrite(), SameW
 
 
 class _Compiled(WriteRules[WriteRule]):
-    """Les règles du code compilé. Les mêmes règles sont égales : on compile une fois."""
+    """The rules of compiled code. The same rules are equal, so they are compiled once."""
 
     def first(self) -> WriteRule:
         return FIRST_WRITE
@@ -115,7 +115,7 @@ class _Compiled(WriteRules[WriteRule]):
         return MergedWrite(known(operator))
 
     def custom(self) -> WriteRule:
-        raise UnsupportedError("une politique d'écriture inconnue")
+        raise UnsupportedError("an unknown write policy")
 
 
 def read_rule(model: Model) -> ReadRule:
@@ -123,14 +123,14 @@ def read_rule(model: Model) -> ReadRule:
 
 
 def write_rule(model: Model, policy: WritePolicy, ascending: bool) -> WriteRule:
-    """La règle de ce modèle et de cette politique.
+    """The rule for this model and this policy.
 
-    :param ascending: le code traite-t-il les PE dans l'ordre de leurs numéros ?
-    :raises UnsupportedError: s'il faut l'interpréteur.
+    :param ascending: does the code handle the PEs in the order of their numbers?
+    :raises UnsupportedError: if the interpreter is needed.
     """
     rule = policy.rule(_Compiled())
     if not model.concurrent_writes:
         return EXCLUSIVE_WRITE
     if not ascending:
-        raise UnsupportedError("des PE dans l'ordre décroissant")
+        raise UnsupportedError("PEs in descending order")
     return rule

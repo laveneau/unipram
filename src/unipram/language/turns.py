@@ -1,4 +1,4 @@
-"""Les tours d'une boucle ``for`` : chaque PE peut avoir les siens."""
+"""The turns of a ``for`` loop: each PE can have its own."""
 
 from __future__ import annotations
 
@@ -17,11 +17,11 @@ __all__ = ["BlockTurns", "ListedTurns", "Turns", "UniformTurns"]
 class Turns(ABC):
     @abstractmethod
     def play(self, name: str) -> Iterator[Members]:
-        """À chaque tour, donne sa valeur à la variable ``name``, puis les PE actifs."""
+        """At each turn, give its value to the variable ``name``, then the active PEs."""
 
 
 class ListedTurns(Turns):
-    """Une liste de PE, chacun avec ses valeurs."""
+    """A list of PEs, each with its values."""
 
     def __init__(self, names: Names, ranges: Sequence[tuple[int, range]]) -> None:
         self._names = names
@@ -36,7 +36,7 @@ class ListedTurns(Turns):
 
 
 class UniformTurns(Turns):
-    """Beaucoup de PE, tous avec les mêmes valeurs."""
+    """Many PEs, all with the same values."""
 
     def __init__(self, names: Names, members: Members, values: range) -> None:
         self._names = names
@@ -53,7 +53,7 @@ class UniformTurns(Turns):
 
 @dataclass(frozen=True)
 class BlockRanges:
-    """Des PE du même bloc, et le ``range`` de chacun : début, pas et nombre de valeurs."""
+    """PEs of the same block, and the ``range`` of each: start, step and number of values."""
 
     start: int
     offsets: np.ndarray
@@ -62,7 +62,7 @@ class BlockRanges:
     length: np.ndarray
 
     def after(self, turn: int) -> BlockRanges:
-        """Seulement les PE qui font encore le tour ``turn``."""
+        """Only the PEs that still do turn ``turn``."""
         active = self.length > turn
         if active.all():
             return self
@@ -74,12 +74,12 @@ class BlockRanges:
         return self.start, self.offsets
 
     def values(self, turn: int) -> tuple[np.ndarray, np.ndarray]:
-        """Les positions des PE, et la valeur de chacun pendant ce tour."""
+        """The positions of the PEs, and the value of each one during this turn."""
         return self.start + self.offsets.astype(np.int64), self.first + turn * self.step
 
 
 class BlockTurns(Turns):
-    """Beaucoup de PE, chacun avec ses valeurs."""
+    """Many PEs, each with its values."""
 
     def __init__(self, names: Names, blocks: Sequence[BlockRanges]) -> None:
         self._names = names

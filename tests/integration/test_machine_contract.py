@@ -1,6 +1,6 @@
-"""Le contrat de :class:`unipram.PRAM` : chaque test est lancé sur toutes les machines.
+"""The contract of :class:`unipram.PRAM`: each test runs on all the machines.
 
-Une machine qui réussit ces tests peut remplacer les autres (substitution de Liskov).
+A machine that passes these tests can replace the others (Liskov substitution).
 """
 
 import gc
@@ -94,7 +94,7 @@ def test_scalar_arguments(machine):
     machine.parallel_for(2, add_scalars, 1, 0.5, True, t)
     machine.parallel_for(2, add_scalars, 1, 0.5, False, t)
     assert machine.read(t).tolist() == [1.5, 2.0]
-    assert t.dtype == np.float32  # les GPU Apple n'ont pas de float64
+    assert t.dtype == np.float32  # Apple GPUs do not have float64
 
 
 def test_local_variables_and_numpy_scalars(machine):
@@ -134,7 +134,7 @@ def test_concurrent_writes(machine):
     machine.parallel_for(100, write_seven, t)
     assert machine.read(t).tolist() == [7, 0]
     machine.parallel_for(100, write_number, t)
-    assert 1 <= machine.read(t)[0] <= 100  # une des valeurs écrites
+    assert 1 <= machine.read(t)[0] <= 100  # one of the written values
 
 
 def test_costs_do_not_depend_on_the_machine(machine):
@@ -142,7 +142,7 @@ def test_costs_do_not_depend_on_the_machine(machine):
     for processors in (8, 3, 0):
         machine.parallel_for(processors, only_first, t)
     assert (machine.steps, machine.work, machine.processors) == (3, 11, 8)
-    assert machine.costs() == "3 pas, travail 11, 8 PE au plus"
+    assert machine.costs() == "3 steps, work 11, at most 8 PEs"
 
 
 def test_read_returns_a_copy(machine):
@@ -164,27 +164,27 @@ def test_arrays(machine):
 
 def test_misuses_are_refused_by_every_machine(machine):
     t, other = machine.zeros(2), SimulatedPRAM().zeros(2)
-    with pytest.raises(ValueError, match="une dimension"):
+    with pytest.raises(ValueError, match="one-dimensional"):
         machine.array([[1, 2], [3, 4]])
-    with pytest.raises(ValueError, match="positif"):
+    with pytest.raises(ValueError, match="cannot be negative"):
         machine.parallel_for(-1, only_first, t)
-    with pytest.raises(ValueError, match="deux fois"):
+    with pytest.raises(ValueError, match="twice"):
         machine.parallel_for(2, jump_step, t, t)
-    with pytest.raises(ValueError, match="autre machine"):
+    with pytest.raises(ValueError, match="another machine"):
         machine.parallel_for(2, only_first, other)
-    with pytest.raises(ValueError, match="autre machine"):
+    with pytest.raises(ValueError, match="another machine"):
         machine.read(other)
-    with pytest.raises(TypeError, match="attend 1 argument"):
+    with pytest.raises(TypeError, match="expects 1 argument"):
         machine.parallel_for(2, only_first)
-    with pytest.raises(TypeError, match="argument 1 est écrit"):
+    with pytest.raises(TypeError, match="argument 1 is written"):
         machine.parallel_for(2, only_first, 3)
-    for shared in ([0, 0], np.zeros(2, np.int32)):  # ses accès ne seraient pas contrôlés
-        with pytest.raises(TypeError, match="un nombre ou un tableau partagé"):
+    for shared in ([0, 0], np.zeros(2, np.int32)):  # its accesses would not be checked
+        with pytest.raises(TypeError, match="a number or a shared array"):
             machine.parallel_for(2, only_first, shared)
-    with pytest.raises(TypeError, match="TABLE est écrit"):
+    with pytest.raises(TypeError, match="TABLE is written"):
         machine.parallel_for(2, write_outside, t)
     assert TABLE == [0]
-    assert (machine.steps, machine.work) == (0, 0)  # rien n'a été compté
+    assert (machine.steps, machine.work) == (0, 0)  # nothing was counted
 
 
 def slow(value):
@@ -196,13 +196,13 @@ def fail_first(pe, t):
     t[pe] = slow(1) if pe > 0 else t[t.size]
 
 
-@pytest.mark.filterwarnings("ignore:Le GIL est actif")
+@pytest.mark.filterwarnings("ignore:The GIL is enabled")
 def test_an_error_does_not_break_the_barrier():
     with ThreadedPRAM(4) as machine:
         t = machine.zeros(4)
         with pytest.raises(IndexError):
             machine.parallel_for(4, fail_first, t)
-        assert machine.read(t).tolist() == [0, 1, 1, 1]  # tous les threads ont fini
+        assert machine.read(t).tolist() == [0, 1, 1, 1]  # all the threads have finished
 
 
 def test_the_memory_of_dropped_arrays_is_freed(machine):

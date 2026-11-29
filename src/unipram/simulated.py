@@ -1,11 +1,11 @@
-"""Simulateur de PRAM : exécute les pas un PE après l'autre et vérifie chaque accès.
+"""PRAM simulator: runs the steps one PE after the other and checks every access.
 
-Pendant un pas, les lectures et les écritures sont enregistrées avec leur PE. À la fin
-du pas, un arbitre les confronte au modèle déclaré, et une violation lève
-``AccessViolation`` : un algorithme écrit pour EREW qui lit une
-même case depuis deux PE échoue bruyamment, au lieu d'être faux en silence.
+During a step, the reads and the writes are recorded with their PE. At the end of the
+step, a referee checks them against the declared model, and a violation raises
+``AccessViolation``: if an algorithm written for EREW reads the same cell from two
+PEs, it fails loudly instead of being silently wrong.
 
-Adapté du simulateur ``pramsim`` du cours HPC Programming (en anglais).
+Adapted from ``pramsim``, the simulator of the HPC Programming course.
 """
 
 from __future__ import annotations
@@ -25,30 +25,30 @@ __all__ = ["SimulatedPRAM"]
 
 
 class SimulatedPRAM(PRAM):
-    """PRAM simulée, qui vérifie le modèle de concurrence à chaque pas.
+    """A simulated PRAM, which checks the concurrency model at each step.
 
     ```python
     >>> machine = SimulatedPRAM(Model.EREW)
     >>> t = machine.array([3, 1, 4, 1])
-    >>> def lit_voisin(pe, t):
+    >>> def read_neighbor(pe, t):
     ...     t[pe] = t[(pe + 1) % t.size]
-    >>> machine.parallel_for(4, lit_voisin, t)   # chaque case est lue une fois
+    >>> machine.parallel_for(4, read_neighbor, t)   # each cell is read once
     >>> machine.read(t).tolist()
     [1, 4, 1, 3]
-    >>> def lit_zero(pe, t):
+    >>> def read_zero(pe, t):
     ...     t[pe] = t[0]
-    >>> machine.parallel_for(4, lit_zero, t)
+    >>> machine.parallel_for(4, read_zero, t)
     Traceback (most recent call last):
     ...
-    unipram.model.AccessViolation: EREW violé au pas 2 : la case t0[0] est lue par 4 PE (0, 1, 2, 3)
+    unipram.model.AccessViolation: EREW violated at step 2: cell t0[0] is read by 4 PEs (0, 1, 2, 3)
 
     ```
 
-    :param model: le modèle de concurrence à respecter.
-    :param writes: le choix de la valeur en cas d'écritures concurrentes.
-    :param observers: prévenus à chaque pas (voir ``unipram.observers``).
+    :param model: the concurrency model to respect.
+    :param writes: decides the value when several PEs write to the same cell.
+    :param observers: told about each step (see ``unipram.observers``).
 
-    Les mesures sont dans ``statistics``.
+    The measures are in ``statistics``.
     """
 
     def __init__(self, model: Model = Model.CREW, writes: WritePolicy | None = None,
@@ -76,7 +76,7 @@ class SimulatedPRAM(PRAM):
         except AccessViolation as violation:
             self._report_failure(log, violation.culprits)
             raise
-        except Exception:  # dans la stratégie d'écriture : aucun PE n'est responsable
+        except Exception:  # in the write policy: no PE caused it
             self._report_failure(log, ())
             raise
         for cell, value in values.items():
@@ -85,7 +85,7 @@ class SimulatedPRAM(PRAM):
             observer.step_finished(log)
 
     def _run_processors(self, step: Step, arguments: tuple[Any, ...], log: StepLog) -> None:
-        """Exécute les PE l'un après l'autre ; leurs écritures attendent la fin du pas."""
+        """Run the PEs one after the other; their writes wait for the end of the step."""
         with np.errstate(divide="raise", invalid="raise"):
             for pe in range(log.processors):
                 views = (SharedView(argument, pe, log) if isinstance(argument, PramArray)

@@ -1,4 +1,4 @@
-"""La commande ``unipram`` : exécuter un algorithme écrit dans un fichier.
+"""The ``unipram`` command: run an algorithm written in a file.
 
     unipram scan.pram "[3, 9, 4, 1]" + --model EREW --trace
 """
@@ -33,15 +33,15 @@ def _merge(function: Callable[[Any, Any], Any], seed: int | None) -> WritePolicy
     return MergeWrite(function)
 
 
-#: pour chaque politique d'écriture, ce qui la crée à partir de ``--seed``
+#: for each write policy, what creates it from ``--seed``
 _WRITES: dict[str, Callable[[int | None], WritePolicy]] = {
-    "arbitraire": ArbitraryWrite, "consistant": lambda seed: ConsistentWrite(),
+    "arbitrary": ArbitraryWrite, "consistent": lambda seed: ConsistentWrite(),
     **{name: partial(_merge, function) for name, function in _OPERATIONS.items()},
 }
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
-    """Exécute la commande ; retourne 0 si tout va bien, 1 si l'algorithme a une erreur."""
+    """Run the command; return 0 if all goes well, 1 if the algorithm has an error."""
     parser = _parser()
     options = parser.parse_args(arguments)
     try:
@@ -49,37 +49,37 @@ def main(arguments: Sequence[str] | None = None) -> int:
             *options.arguments, model=_MODELS[options.model],
             writes=_WRITES[options.writes](options.seed), observers=_observers(options),
             max_steps=options.max_steps)
-    except (OSError, UnicodeDecodeError, TypeError) as error:  # fichier, nombre d'arguments
+    except (OSError, UnicodeDecodeError, TypeError) as error:  # file, number of arguments
         parser.error(str(error))
     except (PramSyntaxError, PramRuntimeError, AccessViolation) as error:
-        print(f"{options.algorithm} : {explain(error)}")
+        print(f"{options.algorithm}: {explain(error)}")
         return 1
     for name, values in outcome.arrays.items():
         print(f"{name} = {values}")
-    print(f"résultat : {outcome.result}")
-    print(f"coûts : {outcome.costs}")
+    print(f"result: {outcome.result}")
+    print(f"costs: {outcome.costs}")
     return 0
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="unipram", description="Exécute un algorithme PRAM et contrôle chaque pas.")
-    parser.add_argument("algorithm", type=Path, metavar="fichier",
-                        help="l'algorithme : la dernière procédure du fichier")
+        prog="unipram", description="Run a PRAM algorithm and check every step.")
+    parser.add_argument("algorithm", type=Path, metavar="file",
+                        help="the algorithm: the last procedure of the file")
     parser.add_argument("arguments", type=_argument, nargs="*", metavar="argument",
-                        help='une valeur ("[3, 9, 4]", 5, None...), une opération '
-                             f"({' '.join(_OPERATIONS)}) ou un autre fichier .pram")
-    parser.add_argument("--model", choices=_MODELS, default="EREW", help="EREW par défaut")
-    parser.add_argument("--writes", choices=_WRITES, default="arbitraire",
-                        help="la valeur d'une case écrite par plusieurs PE (CRCW)")
+                        help='a value ("[3, 9, 4]", 5, None...), an operation '
+                             f"({' '.join(_OPERATIONS)}) or another .pram file")
+    parser.add_argument("--model", choices=_MODELS, default="EREW", help="EREW by default")
+    parser.add_argument("--writes", choices=_WRITES, default="arbitrary",
+                        help="the value of a cell written by several PEs (CRCW)")
     parser.add_argument("--seed", type=int, metavar="N",
-                        help="écriture arbitraire : tire au hasard le PE qui gagne "
-                             "(la même graine donne les mêmes tirages)")
-    parser.add_argument("--trace", action="store_true", help="affiche chaque pas")
+                        help="arbitrary writes: choose the winning PE at random "
+                             "(the same seed makes the same choices)")
+    parser.add_argument("--trace", action="store_true", help="show every step")
     parser.add_argument("--step", action="store_true",
-                        help="affiche chaque pas, avec une pause après chacun")
+                        help="show every step, with a pause after each one")
     parser.add_argument("--max-steps", type=int, default=1_000_000, metavar="N",
-                        help="arrête l'algorithme après N pas (%(default)s par défaut)")
+                        help="stop the algorithm after N steps (%(default)s by default)")
     return parser
 
 
@@ -90,12 +90,12 @@ def _argument(text: str) -> Any:
         try:
             return Algorithm.read(text)
         except (OSError, ValueError) as error:
-            raise argparse.ArgumentTypeError(f"{text} : {error}") from error
+            raise argparse.ArgumentTypeError(f"{text}: {error}") from error
     try:
         return ast.literal_eval(text)
     except (ValueError, SyntaxError) as error:
         raise argparse.ArgumentTypeError(
-            f"{text} n'est ni une valeur, ni une opération, ni un fichier .pram") from error
+            f"{text} is not a value, an operation or a .pram file") from error
 
 
 def _observers(options: argparse.Namespace) -> list[LanguageObserver]:

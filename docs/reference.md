@@ -1,12 +1,12 @@
-# Référence
+# Reference
 
-Tous ces noms s'importent depuis `unipram`, par exemple
+All these names can be imported from `unipram`, for example
 `from unipram import SimulatedPRAM`.
 
-La constante `NIL` vaut -1 et représente une case vide. `Step` est le type d'une
-instruction, et `MachineFactory` celui d'une fonction qui crée une machine.
+The constant `NIL` is -1 and stands for an empty cell. `Step` is the type of an
+instruction, and `MachineFactory` the type of a function that creates a machine.
 
-## Le langage du cours
+## The PRAM language
 
 ::: unipram.language.algorithm.Algorithm
 
@@ -40,13 +40,13 @@ instruction, et `MachineFactory` celui d'une fonction qui crée une machine.
 
 ::: unipram.machines.machine_factories
 
-## Modèles
+## Models
 
 ::: unipram.model.Model
 
 ::: unipram.model.AccessViolation
 
-## Écritures concurrentes
+## Concurrent writes
 
 ::: unipram.writes.WritePolicy
 
@@ -58,7 +58,7 @@ instruction, et `MachineFactory` celui d'une fonction qui crée une machine.
 
 ::: unipram.writes.WriteConflict
 
-## Observateurs
+## Observers
 
 ::: unipram.observers.StepObserver
 
@@ -74,7 +74,7 @@ instruction, et `MachineFactory` celui d'une fonction qui crée une machine.
 
 ::: unipram.observers.Failure
 
-## Affichage de la trace
+## Displaying the trace
 
 ::: unipram.trace.Viewer
 
@@ -84,7 +84,7 @@ instruction, et `MachineFactory` celui d'une fonction qui crée une machine.
 
 ::: unipram.trace.wait_for_enter
 
-## Journal d'un pas
+## The log of a step
 
 ::: unipram.accesses.StepLog
 

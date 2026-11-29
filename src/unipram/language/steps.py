@@ -1,4 +1,4 @@
-"""Un pas : une action, la même pour tous les PE actifs, et ce qu'ils en voient."""
+"""A step: one action, the same for all the active PEs, and what they see."""
 
 from __future__ import annotations
 
@@ -19,20 +19,20 @@ __all__ = ["Action", "Place", "Record", "Scope", "Split", "Step"]
 
 @dataclass
 class Record:
-    """Les accès des PE pendant un pas, dans l'ordre ; un PE est désigné par sa position."""
+    """The accesses of the PEs during a step, in order; a PE is given by its position."""
 
     reads: list[tuple[int, Cell]] = field(default_factory=list)
     writes: list[tuple[int, Cell, Any]] = field(default_factory=list)
     answers: list[tuple[int, bool]] = field(default_factory=list)
 
     def cells(self, access: Access) -> list[Cell]:
-        """Les cases lues, ou écrites, dans l'ordre."""
+        """The cells that are read, or written, in order."""
         used = {Access.READ: [cell for _, cell in self.reads],
                 Access.WRITE: [cell for _, cell, _ in self.writes]}
         return list(dict.fromkeys(used[access]))
 
     def readers(self) -> dict[Cell, list[int]]:
-        """Les PE qui lisent chaque case ; chacun n'y est qu'une fois."""
+        """The PEs that read each cell; each PE appears only once."""
         readers: dict[Cell, list[int]] = defaultdict(list)
         for pe, cell in self.reads:
             pes = readers[cell]
@@ -41,7 +41,7 @@ class Record:
         return readers
 
     def written(self) -> dict[Cell, dict[int, Any]]:
-        """La valeur écrite par chaque PE dans chaque case."""
+        """The value written by each PE to each cell."""
         written: dict[Cell, dict[int, Any]] = defaultdict(dict)
         for pe, cell, value in self.writes:
             written[cell][pe] = value
@@ -49,7 +49,7 @@ class Record:
 
 
 class Scope:
-    """Ce que peut faire le PE ``pe`` pendant un pas ; ses accès sont notés."""
+    """What PE ``pe`` can do during a step; its accesses are recorded."""
 
     __slots__ = ("_names", "_record", "pe")
 
@@ -59,87 +59,86 @@ class Scope:
         self._record = record
 
     def value(self, name: str) -> Any:
-        """La valeur d'une variable."""
+        """The value of a variable."""
         return self._find(name).value(self.read)
 
     def argument(self, name: str) -> Any:
-        """La valeur d'une variable, ou le tableau (ou la fonction) de ce nom."""
+        """The value of a variable, or the array (or function) that has this name."""
         return self._find(name).argument(self.read)
 
     def element(self, name: str, index: Any) -> Cell:
-        """La case ``name[index]``."""
-        advice = f"le tableau {name} n'existe pas. Pour le créer : {name} = array(taille)"
+        """The cell ``name[index]``."""
+        advice = f"the array {name} does not exist. To create it: {name} = array(size)"
         return self._find(name, advice).element(index)
 
     def target(self, name: str) -> Cell:
-        """La case que modifie ``name = valeur`` ; si ce nom n'existe pas, il est créé.
+        """The cell that ``name = value`` changes; if this name does not exist, create it.
 
-        Il est alors partagé dans la partie séquentielle, et privé dans une boucle
-        parallèle.
+        It is then shared in the sequential part, and private in a parallel loop.
         """
         found = self._names.find(name, self.pe) or self._names.create(name, self.pe)
         return found.target()
 
     def bind(self, name: str, found: Symbol) -> None:
-        """Ce nom désigne maintenant ``found``."""
+        """This name now refers to ``found``."""
         self._names.bind(name, self.pe, found)
 
     def function(self, name: str) -> Callable[..., Any]:
         found = self._names.find(name, self.pe)
         if not callable(found):
-            raise LookupError(f"{name} n'est pas une fonction")
+            raise LookupError(f"{name} is not a function")
         return found
 
     def read(self, cell: Cell) -> Any:
         value = cell.value
         if value is EMPTY:
-            raise LookupError(f"{cell} n'a pas encore de valeur")
+            raise LookupError(f"{cell} has no value yet")
         if cell.store.counted:
             self._record.reads.append((self.pe, cell))
         return value
 
     def write(self, cell: Cell, value: Any) -> None:
-        """Note une écriture : elle prend effet à la fin du pas."""
+        """Record a write: it takes effect at the end of the step."""
         self._record.writes.append((self.pe, cell, value))
 
     def answer(self, value: Any) -> None:
-        """Note la réponse à un test."""
+        """Record the answer to a test."""
         self._record.answers.append((self.pe, bool(value)))
 
     def _find(self, name: str, advice: str = "") -> Symbol:
         found = self._names.find(name, self.pe)
         if found is None:
             raise LookupError(self._names.missing(
-                name, advice or f"{name} n'a pas encore de valeur"))
+                name, advice or f"{name} has no value yet"))
         return found
 
 
 class Action(ABC):
-    """Ce que fait chaque PE : on peut l'interpréter, et parfois la compiler."""
+    """What each PE does: it can be interpreted, and sometimes compiled."""
 
     def __init__(self, names: frozenset[str], target: str | None = None) -> None:
-        #: tous les noms utilisés
+        #: all the names it uses
         self.names = names
-        #: le nom modifié
+        #: the name it changes
         self.target = target
 
     @abstractmethod
     def act(self, scope: Scope) -> Any:
-        """Le travail d'un PE, pour l'interpréteur."""
+        """The work of one PE, for the interpreter."""
 
     @abstractmethod
     def lower(self, code: Code) -> None:
-        """Le même travail, en code compilé.
+        """The same work, in compiled code.
 
-        :raises UnsupportedError: s'il faut l'interpréteur.
+        :raises UnsupportedError: if the interpreter is needed.
         """
 
 
 @dataclass(frozen=True)
 class Place:
-    """Où en est l'exécution.
+    """Where the run is.
 
-    :param number: le numéro du pas, ou du suivant si ce n'en est pas un.
+    :param number: the number of the step, or of the next one if this is not a step.
     """
 
     number: int
@@ -148,20 +147,20 @@ class Place:
 
     @property
     def where(self) -> str:
-        """Le pas et sa ligne, pour les messages d'erreur."""
-        return f"pas {self.number} ({self.line})"
+        """The step and its line, for the error messages."""
+        return f"step {self.number} ({self.line})"
 
 
 @dataclass(frozen=True)
 class Step(Place):
-    """Un pas à faire."""
+    """A step to do."""
 
     action: Action
 
 
 @dataclass(frozen=True)
 class Split:
-    """Le résultat d'un test : les PE qui répondent oui, et les autres."""
+    """The result of a test: the PEs that answer yes, and the others."""
 
     yes: Members
     no: Members

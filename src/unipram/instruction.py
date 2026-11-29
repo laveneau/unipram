@@ -1,7 +1,7 @@
-"""Ce qu'est une instruction PRAM, quelle que soit la machine qui l'exécute.
+"""What a PRAM instruction is, whatever the machine that runs it.
 
-Les règles sont les mêmes pour toutes les machines : une instruction acceptée par
-le simulateur l'est aussi par les threads et le GPU.
+The rules are the same for all machines: threads and GPUs accept every instruction that
+the simulator accepts.
 """
 
 from __future__ import annotations
@@ -21,13 +21,13 @@ _NESTED = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
 
 @dataclass(frozen=True)
 class Instruction:
-    """Une instruction ``step(pe, ...)`` dont le code respecte les règles."""
+    """An instruction ``step(pe, ...)`` whose code follows the rules."""
 
-    #: arbre syntaxique de la fonction
+    #: syntax tree of the function
     tree: ast.FunctionDef
-    #: paramètres (le premier est le numéro de PE)
+    #: parameters (the first one is the PE number)
     parameters: tuple[str, ...]
-    #: paramètres écrits pendant le pas (des tableaux), dans l'ordre des paramètres
+    #: parameters written during the step (arrays), in the order of the parameters
     written: tuple[str, ...]
 
     @property
@@ -36,16 +36,16 @@ class Instruction:
 
     @property
     def written_positions(self) -> tuple[int, ...]:
-        """Positions (dans les arguments, sans le PE) des tableaux écrits."""
+        """The positions (among the arguments, without the PE) of the written arrays."""
         return tuple(self.parameters.index(name) - 1 for name in self.written)
 
 
 def parse(step: Callable[..., Any]) -> Instruction:
-    """Lit le code de ``step``.
+    """Read the code of ``step``.
 
-    :raises TypeError: si ce n'est pas une instruction : une fonction simple
-        (paramètres positionnels sans valeur par défaut, pas de fonction
-        imbriquée...), qui n'écrit que dans ses paramètres et ses variables locales.
+    :raises TypeError: if it is not an instruction: a plain function (positional
+        parameters without default values, no nested function...) that only writes to
+        its parameters and its local variables.
     """
     tree = _definition(step)
     _check_signature(tree)
@@ -55,20 +55,20 @@ def parse(step: Callable[..., Any]) -> Instruction:
 
 
 def _definition(step: Callable[..., Any]) -> ast.FunctionDef:
-    # __wrapped__ : une fonction décorée, dont le code lu ne serait pas celui exécuté
+    # __wrapped__: for a decorated function, the code read would not be the code that runs
     if not isinstance(step, FunctionType) or hasattr(step, "__wrapped__"):
-        raise TypeError(f"{step!r} n'est pas une fonction simple, définie avec def")
+        raise TypeError(f"{step!r} is not a plain function, defined with def")
     try:
         source = textwrap.dedent(inspect.getsource(step))
     except OSError as error:
-        raise TypeError(f"code source de {step!r} introuvable : une instruction PRAM "
-                        "doit être une fonction définie avec def dans un fichier") from error
+        raise TypeError(f"the source code of {step!r} cannot be found: a PRAM instruction "
+                        "must be a function defined with def in a file") from error
     try:
         statement = ast.parse(source).body[0]
-    except SyntaxError:  # un lambda au milieu d'une expression
+    except SyntaxError:  # a lambda in the middle of an expression
         statement = None
     if not isinstance(statement, ast.FunctionDef):
-        raise TypeError(f"{step!r} n'est pas une fonction simple, définie avec def")
+        raise TypeError(f"{step!r} is not a plain function, defined with def")
     return statement
 
 
@@ -76,13 +76,13 @@ def _check_signature(tree: ast.FunctionDef) -> None:
     arguments = tree.args
     if (arguments.vararg or arguments.kwarg or arguments.kwonlyargs
             or arguments.defaults or arguments.posonlyargs):
-        raise TypeError(f"{tree.name}() : seuls des paramètres positionnels simples sont permis")
+        raise TypeError(f"{tree.name}(): only plain positional parameters are allowed")
     if not arguments.args:
-        raise TypeError(f"{tree.name}() doit recevoir le numéro de PE en premier paramètre")
+        raise TypeError(f"{tree.name}(): the first parameter must be the PE number")
 
 
 class _Writes(ast.NodeVisitor):
-    """Cherche les tableaux écrits, et refuse les autres effets d'une instruction."""
+    """Find the written arrays, and refuse the other effects of an instruction."""
 
     def __init__(self, name: str, parameters: tuple[str, ...]) -> None:
         self._name = name
@@ -90,32 +90,32 @@ class _Writes(ast.NodeVisitor):
         self._written: set[str] = set()
 
     def find(self, tree: ast.FunctionDef) -> set[str]:
-        """Les noms des paramètres qui sont des tableaux écrits."""
+        """The names of the parameters that are written arrays."""
         for statement in tree.body:
             self.visit(statement)
         return self._written
 
     def visit(self, node: ast.AST) -> None:
         if isinstance(node, _NESTED):
-            raise self._error("pas de fonction ni de classe imbriquée")
+            raise self._error("nested functions and classes are not allowed")
         super().visit(node)
 
     def visit_Global(self, node: ast.Global | ast.Nonlocal) -> None:
-        raise self._error(f"{node.names[0]} est une variable extérieure à l'instruction ; "
-                          "utilisez un tableau partagé")
+            raise self._error(f"{node.names[0]} is defined outside the instruction; "
+                              "use a shared array")
 
     visit_Nonlocal = visit_Global
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
         if not isinstance(node.ctx, ast.Load):
-            raise self._error(f"{ast.unparse(node)} est modifié ; seul un tableau partagé "
-                              "peut l'être")
+            raise self._error(f"{ast.unparse(node)} is modified; only a shared array "
+                              "can be")
         self.generic_visit(node)
 
     def visit_Name(self, node: ast.Name) -> None:
         if not isinstance(node.ctx, ast.Load) and node.id in self._parameters:
-            raise self._error(f"le paramètre {node.id} est réaffecté ; "
-                              "utilisez une variable locale")
+            raise self._error(f"the parameter {node.id} is reassigned; "
+                              "use a local variable")
 
     def visit_Subscript(self, node: ast.Subscript) -> None:
         if not isinstance(node.ctx, ast.Load):
@@ -125,10 +125,10 @@ class _Writes(ast.NodeVisitor):
     def _write(self, target: ast.expr) -> None:
         name = ast.unparse(target)
         if name == self._parameters[0]:
-            raise self._error("le premier paramètre est le numéro de PE")
+            raise self._error("the first parameter is the PE number")
         if name not in self._parameters:
-            raise self._error(f"{name} est écrit ; ce doit être un paramètre de l'instruction")
+            raise self._error(f"{name} is written; it must be a parameter of the instruction")
         self._written.add(name)
 
     def _error(self, message: str) -> TypeError:
-        return TypeError(f"{self._name}() : {message}")
+        return TypeError(f"{self._name}(): {message}")

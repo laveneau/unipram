@@ -1,6 +1,6 @@
-"""Le paquet installé seul : sans unigpu, l'exemple du README, et les threads.
+"""The package installed alone: without unigpu, the README example, and the threads.
 
-Lancé par l'intégration continue, hors du dépôt, avec un Python qui n'a que le wheel.
+The continuous integration runs it outside the repository, with a Python that only has the wheel.
 """
 
 import contextlib
@@ -19,13 +19,13 @@ README = Path(__file__).resolve().parents[1] / "README.md"
 
 def main() -> None:
     if importlib.util.find_spec("unigpu") is not None:
-        sys.exit("unigpu est installé : ce test ne prouve rien")
+        sys.exit("unigpu is installed: this test proves nothing")
     if "site-packages" not in Path(unipram.__file__).parts:
-        sys.exit("unipram n'est pas celui du wheel")
+        sys.exit("unipram does not come from the wheel")
     code = re.findall(r"^```python\n(.*?)^```$", README.read_text(encoding="utf-8"),
                       re.DOTALL | re.MULTILINE)[0]
     with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder) / "exemple.py"
+        path = Path(folder) / "example.py"
         path.write_text(code, encoding="utf-8")
         names = {"__name__": "example"}
         output = io.StringIO()
@@ -33,19 +33,19 @@ def main() -> None:
             exec(compile(code, str(path), "exec"), names)
         printed = output.getvalue()
         if f"# {printed}" not in code:
-            sys.exit(f"l'exemple du README affiche : {printed}")
-        warnings.filterwarnings("ignore", message="Le GIL est actif")
+            sys.exit(f"the README example prints: {printed}")
+        warnings.filterwarnings("ignore", message="The GIL is enabled")
         with unipram.ThreadedPRAM(nb_threads=2) as machine:
             if names["maximum"](machine, [3, 9, 4, 1]) != 9:
-                sys.exit("ThreadedPRAM : mauvais résultat")
+                sys.exit("ThreadedPRAM: wrong result")
     exec("from unipram import *", {})
     try:
         unipram.GpuPRAM  # noqa: B018
     except ImportError as error:
-        print("sans unigpu, GpuPRAM dit :", error)
+        print("without unigpu, GpuPRAM says:", error)
     else:
-        sys.exit("GpuPRAM fonctionne sans unigpu ?")
-    print("le paquet fonctionne seul, version", unipram.__version__)
+        sys.exit("GpuPRAM works without unigpu?")
+    print("the package works alone, version", unipram.__version__)
 
 
 if __name__ == "__main__":

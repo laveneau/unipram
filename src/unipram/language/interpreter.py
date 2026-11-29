@@ -1,7 +1,7 @@
-"""L'interpréteur : il exécute un pas en Python, un PE après l'autre.
+"""The interpreter: runs a step in Python, one PE after the other.
 
-Il accepte toutes les valeurs, donne les messages d'erreur et prévient les observateurs.
-C'est la référence : le code compilé doit donner les mêmes résultats.
+It accepts all values, gives the error messages and tells the observers. It is the
+reference: the compiled code must give the same results.
 """
 
 from __future__ import annotations
@@ -20,21 +20,21 @@ from unipram.model import AccessViolation
 
 __all__ = ["Interpreter"]
 
-_VERBS = {Access.READ: "lue", Access.WRITE: "écrite"}
+_VERBS = {Access.READ: "read", Access.WRITE: "written"}
 
 
 class Interpreter:
-    """Exécute un pas, le fait contrôler par l'arbitre et prévient les observateurs."""
+    """Runs a step, has it checked by the referee and tells the observers."""
 
     def __init__(self, referee: Referee, observers: Iterable[LanguageObserver] = ()) -> None:
         self.referee = referee
         self.observers = tuple(observers)
 
     def step(self, step: Step) -> Split:
-        """Fait un pas.
+        """Do a step.
 
-        :raises AccessViolation: si le pas ne respecte pas le modèle.
-        :raises PramRuntimeError: si un PE ne peut pas exécuter l'action.
+        :raises AccessViolation: if the step does not respect the model.
+        :raises PramRuntimeError: if a PE cannot run the action.
         """
         record = Record()
         self._run(step, step.action.act, record)
@@ -49,9 +49,9 @@ class Interpreter:
                      Listed([pe for pe, answer in record.answers if not answer]))
 
     def trial(self, step: Step, pe: int) -> Record:
-        """Ce que ferait un seul PE, sans rien modifier.
+        """What a single PE would do, without changing anything.
 
-        :raises PramRuntimeError: s'il ne peut pas exécuter l'action.
+        :raises PramRuntimeError: if it cannot run the action.
         """
         record = Record()
         alone = Place(step.number, step.line, step.team.only(Listed([pe])))
@@ -60,11 +60,10 @@ class Interpreter:
 
     def evaluate(self, place: Place,
                  expression: Callable[[Scope], Any]) -> list[tuple[int, Any]]:
-        """La valeur d'une expression pour chaque PE, sans faire de pas.
+        """The value of an expression for each PE, without doing a step.
 
-        C'est pour les bornes d'une boucle ou la taille d'un tableau. Dans une boucle
-        parallèle, elles ne peuvent pas lire la mémoire partagée : ce serait un accès
-        gratuit et sans contrôle.
+        This is for the bounds of a loop or the size of an array. In a parallel loop,
+        they cannot read the shared memory: this access would be free and unchecked.
         """
         record = Record()
         values = self._run(place, expression, record)
@@ -72,28 +71,28 @@ class Interpreter:
             pe, cell = record.reads[0]
             number = place.team.names.number(pe)
             self._fail(place, record, (number,))
-            raise PramRuntimeError(place.line, f"PE {number} : copiez d'abord {cell} dans une "
-                                               "variable privée")
+            raise PramRuntimeError(place.line, f"PE {number}: first copy {cell} to a "
+                                               "private variable")
         return list(zip(place.team.members, values, strict=True))
 
     def _run(self, place: Place, action: Callable[[Scope], Any], record: Record) -> list[Any]:
-        """Chaque PE exécute l'action."""
+        """Each PE runs the action."""
         scope, results = Scope(place.team.names, record), []
         try:
             for scope.pe in place.team.members:
                 results.append(action(scope))
-        except Exception as error:  # y compris dans une fonction donnée par l'utilisateur
+        except Exception as error:  # including in a function given by the user
             number = place.team.names.number(scope.pe)
             self._fail(place, record, (number,))
-            who = f"PE {number} : " if place.team.names.parallel else ""
+            who = f"PE {number}: " if place.team.names.parallel else ""
             raise PramRuntimeError(place.line, f"{who}{_explain(error)}") from error
         return results
 
     def forbid(self, step: Step, cell: Cell, access: Access, pes: Sequence[int],
                count: int) -> NoReturn:
-        """Refuse l'accès de ``count`` PE à une case ; ``pes`` contient les premiers.
+        """Refuse that ``count`` PEs access a cell; ``pes`` contains the first ones.
 
-        :raises AccessViolation: toujours.
+        :raises AccessViolation: always.
         """
         violation = self.referee.violation(
             cell, _VERBS[access], sorted(map(step.team.names.number, pes)), step.where, count)
@@ -101,11 +100,11 @@ class Interpreter:
         raise violation
 
     def decide(self, step: Step, record: Record) -> Mapping[Cell, Any]:
-        """La nouvelle valeur de chaque case écrite.
+        """The new value of each written cell.
 
-        :raises AccessViolation: si l'arbitre refuse le pas.
-        :raises PramRuntimeError: si la politique d'écriture échoue, par exemple si elle
-            fusionne ``None`` et un nombre.
+        :raises AccessViolation: if the referee refuses the step.
+        :raises PramRuntimeError: if the write policy fails, for example if it merges
+            ``None`` and a number.
         """
         number = step.team.names.number
         readers = {cell: [number(pe) for pe in pes]
@@ -121,7 +120,7 @@ class Interpreter:
         except Exception as error:
             self._fail(step, record, ())
             raise PramRuntimeError(
-                step.line, f"écritures concurrentes : {_explain(error)}") from error
+                step.line, f"concurrent writes: {_explain(error)}") from error
 
     def _fail(self, place: Place, record: Record, culprits: Sequence[Any]) -> None:
         report = self._report(place, record)
@@ -129,7 +128,7 @@ class Interpreter:
             observer.step_failed(report, culprits)
 
     def _report(self, place: Place, record: Record) -> StepReport:
-        """Les accès de chaque PE ; personne ne les regarde s'il n'y a pas d'observateur."""
+        """The accesses of each PE; without observers, nobody looks at them."""
         names = place.team.names
         report = StepReport(place.number, place.line, (), names.parallel)
         if self.observers:
@@ -146,5 +145,5 @@ def _explain(error: Exception) -> str:
     if isinstance(error, LookupError):
         return str(error.args[0]) if error.args else type(error).__name__
     if isinstance(error, ZeroDivisionError):
-        return "division par zéro"
-    return f"{type(error).__name__} : {error}"
+        return "division by zero"
+    return f"{type(error).__name__}: {error}"

@@ -1,9 +1,9 @@
-"""La mise en forme commune des traces."""
+"""How traces are laid out."""
 
 import numpy as np
 import pytest
 
-from unipram.display import CellTable, shorten, text_of
+from unipram.display import CellTable, counted, shorten, text_of
 
 
 @pytest.mark.parametrize("items, expected", [
@@ -21,20 +21,25 @@ def test_text_of(value, expected):
     assert text_of(value) == expected
 
 
+@pytest.mark.parametrize("count, expected", [(0, "0 PEs"), (1, "1 PE"), (2, "2 PEs")])
+def test_a_count_agrees_with_its_noun(count, expected):
+    assert counted(count, "PE") == expected
+
+
 def test_a_table_marks_the_cells_that_changed():
     assert CellTable(16).lines("X", [1, 2, 3], [1, 20, 3], {1, 2}) == [
-        "case    |   0    1   2",
-        "X avant |  1    2   3 ",
-        "X après |  1  [20]  3 ",
+        "cell     |   0    1   2",
+        "X before |  1    2   3 ",
+        "X after  |  1  [20]  3 ",
     ]
 
 
 @pytest.mark.parametrize("after, written", [(None, {1}), ([1, 2], set())])
 def test_a_table_shows_one_state_when_nothing_changed(after, written):
-    assert CellTable(16).lines("X", [1, 2], after, written) == ["case |   0   1", "X    |  1   2 "]
+    assert CellTable(16).lines("X", [1, 2], after, written) == ["cell |   0   1", "X    |  1   2 "]
 
 
 def test_a_large_table_is_shortened():
     lines = CellTable(4).lines("X", [0] * 9, [5] * 9, set(range(9)))
-    assert lines[0].split() == ["case", "|", "0", "1", "..", "8"]
-    assert lines[-1] == "(6 autres cases modifiées)"
+    assert lines[0].split() == ["cell", "|", "0", "1", "..", "8"]
+    assert lines[-1] == "(6 other changed cells)"

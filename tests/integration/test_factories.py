@@ -1,4 +1,4 @@
-"""Choisir une machine par son nom, avec ou sans unigpu."""
+"""Choose a machine by its name, with or without unigpu."""
 
 import sys
 
@@ -8,10 +8,10 @@ import unipram
 from unipram import GpuPRAM, SimulatedPRAM, ThreadedPRAM, machine_factories
 
 
-@pytest.mark.filterwarnings("ignore:Le GIL est actif")
+@pytest.mark.filterwarnings("ignore:The GIL is enabled")
 def test_each_factory_builds_its_machine():
     factories = machine_factories(device="sim", nb_threads=2)
-    expected = {"simulateur": SimulatedPRAM, "threads": ThreadedPRAM, "gpu": GpuPRAM}
+    expected = {"simulator": SimulatedPRAM, "threads": ThreadedPRAM, "gpu": GpuPRAM}
     assert list(factories) == list(expected)
     for name, kind in expected.items():
         with factories[name]() as machine:
@@ -27,7 +27,7 @@ def test_every_public_name_exists():
 
 @pytest.fixture
 def without_unigpu(monkeypatch):
-    monkeypatch.setitem(sys.modules, "unigpu", None)  # son import échoue
+    monkeypatch.setitem(sys.modules, "unigpu", None)  # its import fails
     monkeypatch.delitem(sys.modules, "unipram.gpu", raising=False)
 
 

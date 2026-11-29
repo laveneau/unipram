@@ -1,4 +1,4 @@
-"""Les observateurs, appelés à la main."""
+"""The observers, called by hand."""
 
 import numpy as np
 import pytest
@@ -24,7 +24,7 @@ def test_statistics_find_the_weakest_model(readers, writers, model):
     statistics = StepStatistics()
     assert statistics.weakest_model() is Model.EREW
     statistics.step_finished(log_with(readers, writers))
-    statistics.step_finished(log_with())  # le pire pas compte
+    statistics.step_finished(log_with())  # the worst step counts
     assert (statistics.concurrent_reads, statistics.concurrent_writes) == (readers, writers)
     assert statistics.weakest_model() is model
 

@@ -1,4 +1,4 @@
-"""Le README, exécuté comme le ferait un utilisateur."""
+"""The README, run as a user would."""
 
 import re
 from pathlib import Path
@@ -18,7 +18,7 @@ def test_readme_examples(capsys, monkeypatch, tmp_path):
     path.write_text(example, encoding="utf-8")
     names = {"__name__": "example"}
     exec(compile(example, str(path), "exec"), names)
-    assert capsys.readouterr().out == "9 2 pas, travail 8, 4 PE au plus\n"
+    assert capsys.readouterr().out == "9 2 steps, work 8, at most 4 PEs\n"
 
     with pytest.raises(AccessViolation) as caught:
         exec(violation, names)
@@ -26,5 +26,5 @@ def test_readme_examples(capsys, monkeypatch, tmp_path):
 
     exec(trace, names)
     output = capsys.readouterr().out
-    assert "pas 1 : max_step, 4 PE" in output and "pas 2 : max_step, 4 PE" in output
-    assert "T après" in output
+    assert "step 1: max_step, 4 PEs" in output and "step 2: max_step, 4 PEs" in output
+    assert "T after" in output

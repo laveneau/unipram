@@ -1,4 +1,4 @@
-"""Les écritures concurrentes. Toutes les stratégies respectent le même contrat."""
+"""Concurrent writes. All the strategies respect the same contract."""
 
 import operator
 
@@ -32,7 +32,7 @@ def test_a_new_policy_does_not_keep_the_fast_rule_of_its_parent():
             return values[-1]
 
     class Same(ArbitraryWrite):
-        """Ne change rien."""
+        """Change nothing."""
 
     class Fast(ArbitraryWrite):
         def resolve(self, values):

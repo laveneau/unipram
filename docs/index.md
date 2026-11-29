@@ -1,51 +1,49 @@
 # unipram
 
-`unipram` sert à **apprendre l'algorithmique parallèle** sur le modèle PRAM
-(*Parallel Random Access Machine*). Il y a deux façons d'écrire un algorithme :
+`unipram` is made to **learn parallel algorithms** on the PRAM model (*Parallel
+Random Access Machine*). There are two ways to write an algorithm:
 
-1. **dans [le langage du cours](langage.md)**, proche de Python, avec
-   `for i in range(n) IN PARALLEL:`. Une PRAM idéale exécute une instruction à la
-   fois, vérifie chaque accès et peut tout afficher pas à pas ;
-2. **en Python**, avec une fonction par pas, pour l'exécuter aussi sur des threads
-   ou un GPU.
+1. **in [the PRAM language](language.md)**, close to Python, with
+   `for i in range(n) IN PARALLEL:`. An ideal PRAM runs one instruction at a time,
+   checks each access and can show every step;
+2. **in Python**, with one function per step, to run it on threads or a GPU too.
 
-La suite de cette page présente la seconde. Elle utilise trois machines :
+The rest of this page presents the second way. It uses three machines:
 
-| Machine | Rôle |
+| Machine | What it does |
 |---|---|
-| `SimulatedPRAM` | Une machine idéale, avec autant de processeurs (PE) qu'il faut. Elle **vérifie chaque accès** à la mémoire partagée (EREW, CREW ou CRCW), et compte les pas et le travail. |
-| `ThreadedPRAM` | Quelques threads se partagent les PE (théorème de Brent). |
-| `GpuPRAM` | Chaque PE est un thread du GPU, avec [unigpu](https://pypi.org/project/unigpu/). |
+| `SimulatedPRAM` | An ideal machine, with as many processors (PEs) as needed. It **checks each access** to the shared memory (EREW, CREW or CRCW), and counts the steps and the work. |
+| `ThreadedPRAM` | A few threads share the PEs (Brent's theorem). |
+| `GpuPRAM` | Each PE is a GPU thread, with [unigpu](https://pypi.org/project/unigpu/). |
 
-La première suffit pour écrire et tester un algorithme. Les deux autres servent à
-mesurer ce que coûte un pas PRAM sur une vraie machine.
+The first one is enough to write and test an algorithm. The other two measure what
+a PRAM step costs on a real machine.
 
 ## Installation
 
-Il faut Python 3.12 ou plus récent.
+You need Python 3.12 or later.
 
 ```bash
 python -m pip install unipram
 ```
 
-Cette commande installe `unipram`, NumPy et numba. Elle suffit pour le
-simulateur et les threads. Pour un GPU, voir [Threads et GPU](machines.md#gpu).
+This command installs `unipram`, NumPy and numba. It is enough for the simulator
+and the threads. For a GPU, see [Threads and GPU](machines.md#gpu).
 
-## Premier exemple en Python
+## A first Python example
 
-Cet algorithme cherche le maximum d'un tableau. Enregistrez-le dans un fichier,
-puis lancez-le.
+This algorithm finds the maximum of an array. Save it in a file, then run it.
 
 ```python
 from unipram import Model, SimulatedPRAM
 
 
-def max_step(pe, jump, t):  # ce que fait un PE pendant un pas
+def max_step(pe, jump, t):  # what one PE does during one step
     if pe + jump < t.size:
         t[pe] = max(t[pe], t[pe + jump])
 
 
-def maximum(machine, values):  # le programme, qui enchaîne les pas
+def maximum(machine, values):  # the program, which runs the steps in order
     t = machine.array(values, name="T")
     jump = 1
     while jump < t.size:
@@ -61,15 +59,16 @@ print(machine.costs())
 
 ```text
 9
-2 pas, travail 8, 4 PE au plus
+2 steps, work 8, at most 4 PEs
 ```
 
-Le programme ne dépend pas de la machine : `maximum` fonctionne aussi avec
-`ThreadedPRAM` et `GpuPRAM`.
+The program does not depend on the machine: `maximum` also works with
+`ThreadedPRAM` and `GpuPRAM`.
 
-## Et ensuite ?
+## What next?
 
-1. [Le langage du cours](langage.md) : tout ce qu'il faut pour les TP sur la PRAM.
-2. [Écrire un programme Python](programme.md) : les règles d'une instruction.
-3. [Vérifier et corriger](verifier.md) : les modèles, et les messages d'erreur.
-4. [Mesurer et observer](observer.md) : les coûts, et l'exécution pas à pas.
+1. [The PRAM language](language.md): how to write and run an algorithm with
+   `IN PARALLEL`.
+2. [Write a Python program](program.md): the rules of an instruction.
+3. [Check and debug](check.md): the models and the error messages.
+4. [Measure and observe](observe.md): the costs, and how to see each step.

@@ -1,4 +1,4 @@
-"""Le langage du cours : du Python, avec des boucles ``in parallel``."""
+"""The PRAM language: Python, with loops that end with ``in parallel``."""
 
 from unipram.language.algorithm import Algorithm, Outcome
 from unipram.language.errors import PramRuntimeError, PramSyntaxError, explain

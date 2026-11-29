@@ -1,4 +1,4 @@
-"""Les PE actifs, désignés par leur position dans la boucle parallèle."""
+"""The active PEs, given by their position in the parallel loop."""
 
 from __future__ import annotations
 
@@ -13,14 +13,14 @@ from unipram.language.memory import Names
 
 __all__ = ["Block", "Everyone", "Listed", "Members", "Packed", "Team"]
 
-#: Un bloc : sa première position, et la distance de chaque PE actif à cette position.
+#: A block: its first position, and the distance from it to each active PE.
 Block = tuple[int, np.ndarray]
 
 _FULL = np.arange(BLOCK, dtype=np.uint16)
 
 
 class Members(ABC):
-    """Des positions, dans l'ordre croissant."""
+    """Positions, in ascending order."""
 
     @abstractmethod
     def __len__(self) -> int: ...
@@ -30,15 +30,15 @@ class Members(ABC):
 
     @abstractmethod
     def blocks(self) -> Iterator[Block]:
-        """Les mêmes, par blocs de positions proches."""
+        """The same positions, in blocks of nearby positions."""
 
     def positions(self) -> Iterator[np.ndarray]:
-        """Les mêmes, dans des tableaux."""
+        """The same positions, in arrays."""
         return (start + offsets.astype(np.int64) for start, offsets in self.blocks())
 
 
 class Everyone(Members):
-    """Tous les PE de la boucle : ne prend pas de mémoire."""
+    """All the PEs of the loop: uses no memory."""
 
     def __init__(self, size: int) -> None:
         self._size = size
@@ -54,7 +54,7 @@ class Everyone(Members):
 
 
 class Listed(Members):
-    """Quelques PE, dans une liste."""
+    """A few PEs, in a list."""
 
     def __init__(self, positions: Sequence[int]) -> None:
         self._positions = positions
@@ -75,7 +75,7 @@ class Listed(Members):
 
 
 class Packed(Members):
-    """Beaucoup de PE : deux octets pour chacun."""
+    """Many PEs: two bytes for each."""
 
     def __init__(self, blocks: Sequence[Block]) -> None:
         self._blocks = [(start, offsets) for start, offsets in blocks if offsets.size]
@@ -93,11 +93,11 @@ class Packed(Members):
 
 @dataclass(frozen=True)
 class Team:
-    """Les PE actifs, et ce qu'ils voient. Hors des boucles parallèles, il n'y en a qu'un."""
+    """The active PEs, and what they see. Outside parallel loops, there is only one."""
 
     names: Names
     members: Members
 
     def only(self, active: Members) -> Team:
-        """La même équipe, dont seuls ``active`` restent actifs."""
+        """The same team, where only ``active`` stay active."""
         return Team(self.names, active)

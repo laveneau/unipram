@@ -1,11 +1,11 @@
-"""Suivre un algorithme pas à pas, pendant son exécution."""
+"""Follow an algorithm step by step, while it runs."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from unipram.display import CellTable, shorten, text_of
+from unipram.display import CellTable, counted, shorten, text_of
 from unipram.language.memory import Cell, PeNumber, Store
 from unipram.language.reports import LanguageObserver, StepReport
 
@@ -13,10 +13,10 @@ __all__ = ["StepPrinter"]
 
 
 class StepPrinter(LanguageObserver):
-    """Affiche chaque pas : la ligne exécutée, les accès des PE et les tableaux partagés.
+    """Show each step: the line, the accesses of the PEs and the shared arrays.
 
-    :param say: affiche une ligne.
-    :param pause: appelée après chaque pas réussi ; ``False`` : plus de pause.
+    :param say: shows one line.
+    :param pause: called after each successful step; ``False``: no more pauses.
     """
 
     def __init__(self, say: Callable[[str], None] = print,
@@ -33,11 +33,11 @@ class StepPrinter(LanguageObserver):
         self._pausing = self._pausing and self._pause()
 
     def step_failed(self, report: StepReport, culprits: Sequence[PeNumber]) -> None:
-        self._show(report, culprits, "  <- ERREUR pendant ce pas")
+        self._show(report, culprits, "  <- ERROR during this step")
 
     def _show(self, report: StepReport, processors: Sequence[PeNumber], note: str) -> None:
-        who = f"{len(report.processors)} PE" if report.parallel else "séquentiel"
-        self._say(f"pas {report.number}, {report.line}, {who} : "
+        who = counted(len(report.processors), "PE") if report.parallel else "sequential"
+        self._say(f"step {report.number}, {report.line}, {who}: "
                   f"{report.line.text}{note}")
         for pe in shorten(processors, self._max_pe):
             self._say("    ..." if pe is None else f"    {self._describe(report, pe)}")
@@ -52,16 +52,16 @@ class StepPrinter(LanguageObserver):
     def _describe(self, report: StepReport, pe: PeNumber) -> str:
         writes = report.writes.get(pe, {})
         parts = [
-            _accesses("lit ", report.reads.get(pe, {})),
-            _accesses("écrit ", {cell: value for cell, value in writes.items()
-                                 if not cell.store.private}),
+            _accesses("reads ", report.reads.get(pe, {})),
+            _accesses("writes ", {cell: value for cell, value in writes.items()
+                                  if not cell.store.private}),
             _accesses("", {cell: value for cell, value in writes.items()
                            if cell.store.private}),
         ]
         if pe in report.answers:
-            parts.append("réponse : " + ("oui" if report.answers[pe] else "non"))
-        name = f"PE {pe} : " if report.parallel else ""
-        return name + (" ; ".join(filter(None, parts)) or "aucun accès à la mémoire partagée")
+            parts.append("answer: " + ("yes" if report.answers[pe] else "no"))
+        name = f"PE {pe}: " if report.parallel else ""
+        return name + ("; ".join(filter(None, parts)) or "no access to the shared memory")
 
 
 def _accesses(verb: str, values: Mapping[Cell, Any]) -> str:
@@ -70,7 +70,7 @@ def _accesses(verb: str, values: Mapping[Cell, Any]) -> str:
 
 
 def _used_arrays(report: StepReport) -> dict[Store, list[int]]:
-    """Les tableaux partagés lus ou écrits, et leurs cases modifiées."""
+    """The shared arrays that are read or written, and their changed cells."""
     arrays: dict[Store, list[int]] = {}
     for accesses in (*report.reads.values(), *report.writes.values()):
         for cell in accesses:

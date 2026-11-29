@@ -1,7 +1,7 @@
-"""Écritures concurrentes : que contient une case écrite par plusieurs PE (modèle CRCW) ?
+"""Concurrent writes: what does a cell contain if several PEs write to it (CRCW)?
 
-Chaque réponse est une stratégie, injectée dans le simulateur. En ajouter une (par
-exemple « un PE au hasard ») ne demande pas de modifier le simulateur.
+Each answer is a strategy, injected into the simulator. A new one (for example, "the PE
+with the largest number") does not change the simulator.
 """
 
 from __future__ import annotations
@@ -17,51 +17,51 @@ __all__ = ["ArbitraryWrite", "ConsistentWrite", "MergeWrite", "WriteConflict", "
 
 
 class WriteConflict(ValueError):
-    """Les valeurs écrites dans une même case sont incompatibles."""
+    """The values written to the same cell are not compatible."""
 
 
 class WriteRules[T](Protocol):
-    """Ce qu'un moteur rapide sait faire ; chaque politique indique ce qui lui correspond."""
+    """What a fast engine can do; each policy says which one matches it."""
 
     def first(self) -> T:
-        """Garder la valeur du plus petit PE."""
+        """Keep the value of the smallest PE."""
 
     def same(self) -> T:
-        """Refuser des valeurs différentes."""
+        """Refuse different values."""
 
     def merged(self, operator: Callable[[Any, Any], Any]) -> T:
-        """Fusionner les valeurs, dans l'ordre des PE."""
+        """Merge the values, in the order of the PEs."""
 
     def custom(self) -> T:
-        """Il faut appeler ``resolve`` avec toutes les valeurs."""
+        """``resolve`` must be called with all the values."""
 
 
 class WritePolicy(ABC):
-    """Choisit la valeur d'une case écrite par un ou plusieurs PE."""
+    """Choose the value of a cell written by one or several PEs."""
 
     def __init_subclass__(cls, **options: Any) -> None:
         super().__init_subclass__(**options)
         if "resolve" in vars(cls) and "rule" not in vars(cls):
-            cls.rule = WritePolicy.rule  # type: ignore[method-assign]  # plus celle du parent
+            cls.rule = WritePolicy.rule  # type: ignore[method-assign]  # not its parent's one
 
     def rule[T](self, rules: WriteRules[T]) -> T:
-        """Ce qui donne le même résultat que :meth:`resolve`, parmi ``rules``."""
+        """What gives the same result as :meth:`resolve`, among ``rules``."""
         return rules.custom()
 
     @abstractmethod
     def resolve(self, values: Sequence[Any]) -> Any:
-        """La valeur de la case ; ``values`` (au moins une) suit l'ordre des PE.
+        """The value of the cell; ``values`` (at least one) follows the order of the PEs.
 
-        :raises WriteConflict: si ces valeurs sont incompatibles.
+        :raises WriteConflict: if these values are not compatible.
         """
 
 
 class ArbitraryWrite(WritePolicy):
-    """Une des valeurs l'emporte ; une vraie machine ne garantit pas laquelle.
+    """One of the values wins; a real machine does not guarantee which one.
 
-    :param seed: si elle est donnée, le gagnant est tiré au hasard. Un algorithme juste
-        marche avec toutes les graines. La même graine donne la même suite de tirages. Sans
-        graine, c'est toujours le plus petit PE qui gagne.
+    :param seed: if given, the winner is chosen at random. A correct algorithm works with
+        every seed. The same seed always makes the same sequence of choices. Without a
+        seed, the smallest PE always wins.
     """
 
     def __init__(self, seed: int | None = None) -> None:
@@ -75,7 +75,7 @@ class ArbitraryWrite(WritePolicy):
 
 
 class ConsistentWrite(WritePolicy):
-    """Toutes les valeurs doivent être identiques."""
+    """All the values must be the same."""
 
     def rule[T](self, rules: WriteRules[T]) -> T:
         return rules.same()
@@ -83,13 +83,13 @@ class ConsistentWrite(WritePolicy):
     def resolve(self, values: Sequence[Any]) -> Any:
         if any(value != values[0] for value in values[1:]):
             listed = ", ".join(str(value) for value in values[:8])
-            raise WriteConflict(f"mode consistant violé, valeurs différentes : {listed}"
+            raise WriteConflict(f"consistent mode violated, different values: {listed}"
                                 + (", ..." if len(values) > 8 else ""))
         return values[0]
 
 
 class MergeWrite(WritePolicy):
-    """Les valeurs sont fusionnées par un opérateur associatif (``max``, ``min``, +...)."""
+    """The values are merged by an associative operator (``max``, ``min``, +...)."""
 
     def __init__(self, operator: Callable[[Any, Any], Any]) -> None:
         self.operator = operator

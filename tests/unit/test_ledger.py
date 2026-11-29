@@ -1,4 +1,4 @@
-"""Le carnet des accès du code compilé."""
+"""How compiled code records its accesses."""
 
 from concurrent.futures import ThreadPoolExecutor
 

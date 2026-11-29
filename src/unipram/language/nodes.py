@@ -1,6 +1,6 @@
-"""Les expressions et les instructions d'un algorithme (patron « interprète »).
+"""The expressions and the statements of an algorithm (the interpreter pattern).
 
-Chaque nœud sait s'évaluer ou s'exécuter : en ajouter un ne modifie pas les autres.
+Each node can evaluate or run itself: adding one does not change the others.
 """
 
 from __future__ import annotations
@@ -29,64 +29,64 @@ __all__ = ["Allocate", "Assign", "Binary", "Block", "Call", "Choice", "Constant"
            "Target", "Unary", "While"]
 
 
-# ---- expressions : évaluées par un PE, pendant un pas --------------------------------------
+# ---- expressions: evaluated by a PE, during a step ------------------------------------------
 
 def _names(*expressions: Expression) -> frozenset[str]:
     return frozenset().union(*(expression.names for expression in expressions))
 
 
 class Expression(ABC):
-    """Une expression peut être évaluée, ou traduite en code compilé.
+    """An expression can be evaluated, or translated to compiled code.
 
-    La traduction lève ``UnsupportedError`` s'il faut l'interpréteur.
+    The translation raises ``UnsupportedError`` if the interpreter is needed.
     """
 
     @property
     @abstractmethod
     def names(self) -> frozenset[str]:
-        """Tous les noms utilisés."""
+        """All the names it uses."""
 
     @abstractmethod
     def evaluate(self, scope: Scope) -> Any:
-        """La valeur de l'expression pour un PE."""
+        """The value of the expression for a PE."""
 
     def argument(self, scope: Scope) -> Any:
-        """Ce que reçoit une fonction ou une procédure : aussi un tableau ou une fonction."""
+        """What a function or a procedure receives: possibly an array or a function."""
         return self.evaluate(scope)
 
     @abstractmethod
     def lower(self, code: Code) -> Value:
-        """La valeur de l'expression, en code compilé."""
+        """The value of the expression, in compiled code."""
 
     def truth(self, code: Code) -> str:
-        """Est-elle vraie ? C'est le texte d'un test, en code compilé."""
+        """Is it true? This is the text of a test, in compiled code."""
         return code.truth(self.lower(code))
 
     def length(self, code: Code) -> Value:
-        """La taille du tableau désigné par l'expression, en code compilé."""
-        raise UnsupportedError("ce n'est pas le nom d'un tableau")
+        """The size of the array that the expression refers to, in compiled code."""
+        raise UnsupportedError("this is not the name of an array")
 
 
 @dataclass(frozen=True)
 class Target(Expression):
-    """Une expression que l'on peut aussi modifier.
+    """An expression that can also be changed.
 
-    :param name: la variable, ou le tableau.
+    :param name: the variable, or the array.
     """
 
     name: str
 
     @abstractmethod
     def assign(self, code: Code, value: Value) -> None:
-        """Modifie la case, en code compilé."""
+        """Change the cell, in compiled code."""
 
     @abstractmethod
     def cell(self, scope: Scope) -> Cell:
-        """La case à modifier."""
+        """The cell to change."""
 
     @abstractmethod
     def bind(self, scope: Scope, found: Symbol) -> None:
-        """Désigne maintenant ce tableau, retourné par une procédure."""
+        """Now refer to this array, returned by a procedure."""
 
 
 @dataclass(frozen=True)
@@ -147,7 +147,7 @@ class Element(Target):
         return scope.element(self.name, self.index.evaluate(scope))
 
     def bind(self, scope: Scope, found: Symbol) -> None:
-        raise LookupError(f"{found.describe()} : une case ne peut pas le contenir")
+        raise LookupError(f"{found.describe()}: a cell cannot contain it")
 
     def lower(self, code: Code) -> Value:
         return code.operand(self.name).element(code, self.name, self.index.lower(code))
@@ -192,7 +192,7 @@ class Binary(Expression):
 
 @dataclass(frozen=True)
 class Lazy(Expression):
-    """``and`` et ``or`` : la suite n'est évaluée que si la valeur vaut encore ``goes_on``."""
+    """``and`` and ``or``: the next value is evaluated only if this one is ``goes_on``."""
 
     goes_on: bool
     operands: Sequence[Expression]
@@ -255,7 +255,7 @@ class Choice(Expression):
 
 @dataclass(frozen=True)
 class Call(Expression):
-    """L'appel d'une fonction : ``min``, ``len``, ou l'opération reçue par l'algorithme."""
+    """A call to a function: ``min``, ``len``, or the operation given to the algorithm."""
 
     function: str
     arguments: Sequence[Expression]
@@ -272,10 +272,10 @@ class Call(Expression):
         return code.operand(self.function).call(code, self.function, self.arguments)
 
 
-# ---- actions : ce que fait chaque PE pendant un pas, ou pour une boucle --------------------
+# ---- actions: what each PE does during a step, or for a loop --------------------------------
 
 class Assignment(Action):
-    """``cible = valeur``"""
+    """``target = value``"""
 
     def __init__(self, target: Target, value: Expression) -> None:
         super().__init__(_names(target, value), target.name)
@@ -291,7 +291,7 @@ class Assignment(Action):
 
 
 class Question(Action):
-    """Le test d'un ``if`` ou d'un ``while``."""
+    """The test of an ``if`` or a ``while``."""
 
     def __init__(self, test: Expression) -> None:
         super().__init__(_names(test))
@@ -305,7 +305,7 @@ class Question(Action):
 
 
 class Interval(Action):
-    """``range(fin)``, ``range(début, fin)`` ou ``range(début, fin, pas)``"""
+    """``range(stop)``, ``range(start, stop)`` or ``range(start, stop, step)``"""
 
     def __init__(self, bounds: Sequence[Expression]) -> None:
         super().__init__(_names(*bounds))
@@ -317,19 +317,19 @@ class Interval(Action):
         try:
             return range(*map(to_integer, bounds))
         except TypeError:
-            raise LookupError(f"{shown} : il faut des entiers "
-                              "(// est la division entière)") from None
+            raise LookupError(f"{shown}: integers are needed "
+                              "(// is the integer division)") from None
         except ValueError:
-            raise LookupError(f"{shown} : le pas ne peut pas être nul") from None
+            raise LookupError(f"{shown}: the step cannot be zero") from None
 
     def lower(self, code: Code) -> None:
         bounds = [code.integer(bound.lower(code)) for bound in self._bounds]
         if len(bounds) == 1:
             bounds.insert(0, "0")
-        code.turns(*[*bounds, "1"][:3])  # le pas vaut 1 par défaut
+        code.turns(*[*bounds, "1"][:3])  # the default step is 1
 
 
-# ---- instructions : exécutées par tous les PE actifs, au même rythme ------------------------
+# ---- statements: run by all the active PEs, in lockstep --------------------------------------
 
 @dataclass(frozen=True)
 class Statement(ABC):
@@ -337,17 +337,17 @@ class Statement(ABC):
 
     @property
     def is_empty(self) -> bool:
-        """Cette instruction ne fait-elle rien ?"""
+        """Does this statement do nothing?"""
         return False
 
     @abstractmethod
     def execute(self, machine: Machine, team: Team) -> None:
-        """Fait exécuter l'instruction par les PE de ``team``."""
+        """Have the PEs of ``team`` run the statement."""
 
 
 @dataclass(frozen=True)
 class Block:
-    """Des instructions à la suite ; sans PE actif, aucune n'est exécutée."""
+    """Consecutive statements; without any active PE, none of them is run."""
 
     statements: Sequence[Statement]
 
@@ -363,7 +363,7 @@ class Block:
 
 @dataclass(frozen=True)
 class Pass(Statement):
-    """``pass``, ou un texte seul : ne coûte rien."""
+    """``pass``, or a text on its own: costs nothing."""
 
     @property
     def is_empty(self) -> bool:
@@ -388,7 +388,7 @@ class Assign(Statement):
 
 @dataclass(frozen=True)
 class If(Statement):
-    """Les PE dont le test est vrai exécutent une branche, **puis** les autres la seconde."""
+    """The PEs whose test is true run one branch, **then** the others run the second one."""
 
     test: Expression
     yes: Block
@@ -406,7 +406,7 @@ class If(Statement):
 
 @dataclass(frozen=True)
 class While(Statement):
-    """Un PE dont le test devient faux attend que les autres aient fini."""
+    """A PE whose test becomes false waits until the others have finished."""
 
     test: Expression
     body: Block
@@ -423,7 +423,7 @@ class While(Statement):
 
 @dataclass(frozen=True)
 class Repeat(Statement):
-    """``for i in range(...)`` : une boucle séquentielle, aussi permise pour chaque PE."""
+    """``for i in range(...)``: a sequential loop, which each PE can also use."""
 
     variable: str
     values: Interval
@@ -436,7 +436,7 @@ class Repeat(Statement):
 
 @dataclass(frozen=True)
 class Parallel(Statement):
-    """``for i in range(...) in parallel`` : un PE par valeur, avec ses variables privées."""
+    """``for i in range(...) in parallel``: one PE per value, with its private variables."""
 
     variables: Sequence[str]
     ranges: Sequence[Interval]
@@ -451,10 +451,9 @@ class Parallel(Statement):
 
 @dataclass(frozen=True)
 class Allocate(Statement):
-    """``aux = array(n)`` ou ``aux = array(n, valeur)`` : ce n'est pas un pas.
+    """``aux = array(n)`` or ``aux = array(n, value)``: this is not a step.
 
-    Le tableau est partagé dans la partie séquentielle. Dans une boucle parallèle, chaque
-    PE a le sien.
+    In the sequential part, the array is shared. In a parallel loop, each PE has its own.
     """
 
     name: str
@@ -471,15 +470,15 @@ class Allocate(Statement):
         try:
             length = to_integer(size)
         except TypeError:
-            raise LookupError(f"{self.name} = array({size}) : la taille est un entier "
-                              "(// est la division entière)") from None
+            raise LookupError(f"{self.name} = array({size}): the size must be an integer "
+                              "(// is the integer division)") from None
         if length < 0:
-            raise LookupError(f"{self.name} = array({size}) : la taille est négative")
+            raise LookupError(f"{self.name} = array({size}): the size is negative")
         return filled(length, value)
 
 
-class ReturnSignal(Exception):  # noqa: N818 (ce n'est pas une erreur)
-    """Interrompt une procédure et transmet son résultat."""
+class ReturnSignal(Exception):  # noqa: N818 (this is not an error)
+    """Stops a procedure and carries its result."""
 
     def __init__(self, value: Any) -> None:
         super().__init__()
@@ -488,7 +487,7 @@ class ReturnSignal(Exception):  # noqa: N818 (ce n'est pas une erreur)
 
 @dataclass(frozen=True)
 class Return(Statement):
-    """``return``, dans la partie séquentielle : ce n'est pas un pas."""
+    """``return``, in the sequential part: this is not a step."""
 
     value: Expression
 
@@ -498,46 +497,46 @@ class Return(Statement):
 
 @dataclass(frozen=True)
 class Launch(Statement):
-    """Un appel qui forme toute l'instruction : ``scan(X)``, ou ``total = reduce(X)``."""
+    """A call that is a whole statement: ``scan(X)``, or ``total = reduce(X)``."""
 
     target: Target | None
     call: Call
 
     @cached_property
     def assign(self) -> Assign | None:
-        """L'affectation, si la fonction est une simple fonction de calcul."""
+        """The assignment, if the function is a simple computation."""
         return Assign(self.line, self.target, self.call) if self.target else None
 
     def execute(self, machine: Machine, team: Team) -> None:
         function = team.names.find(self.call.function, next(iter(team.members)))
         if not isinstance(function, Function):
-            raise PramRuntimeError(self.line, f"{self.call.function} n'est pas une fonction")
+            raise PramRuntimeError(self.line, f"{self.call.function} is not a function")
         function.launch(self, machine, team)
 
 
 class Function(Symbol):
-    """Ce que l'on peut appeler : une fonction de calcul ou une procédure."""
+    """What can be called: a computation or a procedure."""
 
     def __init__(self, name: str) -> None:
         self.name = name
 
     def describe(self) -> str:
-        return f"{self.name} est une fonction"
+        return f"{self.name} is a function"
 
     def target(self) -> Cell:
-        raise LookupError(f"{self.describe()} : choisissez un autre nom")
+        raise LookupError(f"{self.describe()}: choose another name")
 
     @abstractmethod
     def __call__(self, *arguments: Any) -> Any:
-        """Le résultat, quand un PE appelle la fonction dans une expression."""
+        """The result, when a PE calls the function in an expression."""
 
     @abstractmethod
     def launch(self, statement: Launch, machine: Machine, team: Team) -> None:
-        """Exécute un appel qui forme toute une instruction."""
+        """Run a call that is a whole statement."""
 
 
 class Operation(Function):
-    """Une fonction de calcul (``min``, l'opération d'un SCAN...) : un PE l'appelle."""
+    """A computation (``min``, the operation of a SCAN...): one PE calls it."""
 
     def __init__(self, name: str, function: Callable[..., Any]) -> None:
         super().__init__(name)
@@ -546,13 +545,13 @@ class Operation(Function):
     def __call__(self, *arguments: Any) -> Any:
         for argument in arguments:
             if isinstance(argument, Symbol):
-                raise LookupError(f"{self.name} : {argument.describe()}, pas une valeur")
+                raise LookupError(f"{self.name}: {argument.describe()}, not a value")
         return self._function(*arguments)
 
     def launch(self, statement: Launch, machine: Machine, team: Team) -> None:
         if statement.assign is None:
             raise PramRuntimeError(statement.line,
-                                   f"le résultat de {self.name} n'est pas utilisé")
+                                   f"the result of {self.name} is not used")
         statement.assign.execute(machine, team)
 
     def operand(self, written: bool) -> Operand:
@@ -560,14 +559,14 @@ class Operation(Function):
 
 
 class Length(Operation):
-    """``len`` : la taille d'un tableau, que tous les PE connaissent."""
+    """``len``: the size of an array, which all the PEs know."""
 
     def __init__(self) -> None:
         super().__init__("len", len)
 
     def __call__(self, *arguments: Any) -> Any:
         if [type(argument) for argument in arguments] != [Array]:
-            raise LookupError("len attend un tableau : len(T)")
+            raise LookupError("len expects an array: len(T)")
         return self._function(*arguments)
 
     def operand(self, written: bool) -> Operand:
@@ -575,9 +574,9 @@ class Length(Operation):
 
 
 class Procedure(Function):
-    """``def nom(paramètres)`` ; elle modifie les tableaux qu'elle reçoit.
+    """``def name(parameters)``; it changes the arrays it receives.
 
-    :param environment: les procédures du même texte et les fonctions de calcul.
+    :param environment: the procedures of the same text and the computations.
     """
 
     def __init__(self, name: str, parameters: Sequence[str], body: Block,
@@ -589,23 +588,23 @@ class Procedure(Function):
 
     @property
     def is_empty(self) -> bool:
-        """Ne contient-elle que ``pass`` et des textes ?"""
+        """Does it only contain ``pass`` and texts?"""
         return self._body.is_empty
 
     def __call__(self, *arguments: Any) -> Any:
-        raise LookupError(f"{self.name} est une procédure : appelez-la seule, sur sa propre "
-                          "ligne, dans la partie séquentielle")
+        raise LookupError(f"{self.name} is a procedure: call it alone, on its own line, "
+                          "in the sequential part")
 
     def launch(self, statement: Launch, machine: Machine, team: Team) -> None:
         line, target = statement.line, statement.target
         if team.names.parallel:
-            raise PramRuntimeError(line, f"{self.name} est une procédure : un PE ne peut pas "
-                                         "l'appeler")
+            raise PramRuntimeError(line, f"{self.name} is a procedure: a PE cannot "
+                                         "call it")
         arguments = [machine.evaluate_once(line, team, argument.argument)
                      for argument in statement.call.arguments]
         if len(arguments) != len(self.parameters):
-            raise PramRuntimeError(line, f"{self.name} attend {len(self.parameters)} "
-                                         f"argument(s), {len(arguments)} reçu(s)")
+            raise PramRuntimeError(line, f"{self.name} expects {len(self.parameters)} "
+                                         f"argument(s), got {len(arguments)}")
         with machine.call(line, self.name):
             value = self.run(machine, arguments)
         if target is None:
@@ -616,7 +615,7 @@ class Procedure(Function):
             Assign(line, target, Constant(value)).execute(machine, team)
 
     def run(self, machine: Machine, arguments: Sequence[Any]) -> Any:
-        """Exécute la procédure et retourne son résultat."""
+        """Run the procedure and return its result."""
         names = dict(self._environment)
         names.update((name, symbol(name, value))
                      for name, value in zip(self.parameters, arguments, strict=True))

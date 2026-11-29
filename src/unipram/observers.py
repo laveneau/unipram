@@ -1,8 +1,8 @@
-"""Observer une exécution sur le simulateur, sans modifier le simulateur.
+"""Observe a run on the simulator, without changing the simulator.
 
-Le simulateur prévient ses observateurs à chaque événement (patron « observateur »).
-Chacun a une seule tâche : mesurer (``StepStatistics``), garder l'état de la
-mémoire (``TraceRecorder``) ou l'endroit d'une erreur (``FailureRecorder``).
+The simulator tells its observers about each event (the observer pattern). Each
+observer has one task: measure (``StepStatistics``), record the state of the memory
+(``TraceRecorder``) or record the place of an error (``FailureRecorder``).
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ __all__ = ["Failure", "FailureRecorder", "StepObserver", "StepRecord", "StepStat
 
 @dataclass(frozen=True)
 class Failure:
-    """L'endroit d'une erreur, et les PE responsables."""
+    """The place of an error, and the PEs that caused it."""
 
     step: int
     instruction: str
@@ -30,29 +30,29 @@ class Failure:
 
 
 class StepObserver:
-    """Reçoit les événements d'une exécution ; par défaut, ne fait rien.
+    """Receives the events of a run; does nothing by default.
 
-    Une sous-classe ne redéfinit que les méthodes dont elle a besoin.
+    A subclass only redefines the methods it needs.
     """
 
     def array_created(self, array: PramArray) -> None:
-        """Un tableau vient d'être créé."""
+        """An array has just been created."""
 
     def step_started(self, log: StepLog) -> None:
-        """Un pas commence (``log`` n'a encore aucun accès)."""
+        """A step starts (``log`` has no access yet)."""
 
     def step_finished(self, log: StepLog) -> None:
-        """Le pas a réussi, ses écritures sont faites."""
+        """The step succeeded, and its writes are done."""
 
     def step_failed(self, log: StepLog, failure: Failure) -> None:
-        """Le pas a échoué, rien n'a été écrit."""
+        """The step failed, and nothing was written."""
 
 
-# ---- mesures ---------------------------------------------------------------------------
+# ---- measures --------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class StepStats:
-    """Ce qu'a fait un pas, vu par la mémoire partagée."""
+    """What a step did, as the shared memory sees it."""
 
     readers_of_one_cell: int
     writers_of_one_cell: int
@@ -60,7 +60,7 @@ class StepStats:
 
 
 class StepStatistics(StepObserver):
-    """Mesure la concurrence et les accès de chaque pas."""
+    """Measure the concurrency and the accesses of each step."""
 
     def __init__(self) -> None:
         self.history: list[StepStats] = []
@@ -74,21 +74,21 @@ class StepStatistics(StepObserver):
 
     @property
     def concurrent_reads(self) -> int:
-        """Plus grand nombre de PE ayant lu une même case dans un même pas."""
+        """The largest number of PEs that read one cell in one step."""
         return max((stats.readers_of_one_cell for stats in self.history), default=0)
 
     @property
     def concurrent_writes(self) -> int:
-        """Plus grand nombre de PE ayant écrit une même case dans un même pas."""
+        """The largest number of PEs that wrote one cell in one step."""
         return max((stats.writers_of_one_cell for stats in self.history), default=0)
 
     @property
     def accesses_per_step(self) -> int:
-        """Plus grand nombre d'accès à la mémoire d'un même PE dans un pas."""
+        """The largest number of memory accesses by one PE in one step."""
         return max((stats.accesses_of_one_pe for stats in self.history), default=0)
 
     def weakest_model(self) -> Model:
-        """Le modèle le plus faible qui suffit pour tous les pas exécutés."""
+        """The weakest model that is enough for all the steps so far."""
         return next(model for model in (Model.EREW, Model.CREW, Model.CRCW)
                     if model.allows(self.concurrent_reads, self.concurrent_writes))
 
@@ -97,24 +97,24 @@ class StepStatistics(StepObserver):
 
 @dataclass
 class StepRecord:
-    """Un pas, avec les tableaux avant et après (par leur nom dans la trace)."""
+    """A step, with the arrays before and after it (by their name in the trace)."""
 
     log: StepLog
     labels: Mapping[PramArray, str]
     before: dict[str, np.ndarray]
-    after: dict[str, np.ndarray] | None = None  # None : le pas a échoué
+    after: dict[str, np.ndarray] | None = None  # None: the step failed
     culprits: tuple[int, ...] = ()
 
 
 class TraceRecorder(StepObserver):
-    """Garde une copie des tableaux avant et après chaque pas, même s'il échoue."""
+    """Keep a copy of the arrays before and after each step, even if it fails."""
 
     def __init__(self) -> None:
         self.records: list[StepRecord] = []
         self._labels: dict[PramArray, str] = {}
 
     def array_created(self, array: PramArray) -> None:
-        """Deux tableaux créés avec le même nom restent distincts dans la trace."""
+        """Two arrays created with the same name stay distinct in the trace."""
         label, number = array.name, 2
         while label in self._labels.values():
             label, number = f"{array.name}#{number}", number + 1
@@ -133,10 +133,10 @@ class TraceRecorder(StepObserver):
         return {label: array.machine.read(array) for array, label in self._labels.items()}
 
 
-# ---- erreurs -------------------------------------------------------------------------------
+# ---- errors --------------------------------------------------------------------------------
 
 class FailureRecorder(StepObserver):
-    """Garde l'endroit de l'erreur, s'il y en a une."""
+    """Keep the place of the error, if there is one."""
 
     def __init__(self) -> None:
         self.failure: Failure | None = None

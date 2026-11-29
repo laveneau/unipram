@@ -1,7 +1,7 @@
-"""Les moteurs donnent exactement les mêmes résultats, coûts et erreurs.
+"""The engines give exactly the same results, costs and errors.
 
-Chaque algorithme est exécuté par l'interpréteur, puis par les boucles générées : en Python
-pur, sans numba, et parfois avec numba.
+Each algorithm is run by the interpreter, then by the generated loops: in pure Python,
+without numba, and sometimes with numba.
 """
 
 import gc
@@ -30,7 +30,7 @@ BIG = 2**62
 
 
 class Spy(Accelerator):
-    """Compile tout ce qui peut l'être, et note ce qui l'a été."""
+    """Compile everything that can be, and record what was compiled."""
 
     def __init__(self, compiler):
         super().__init__(start=1, work=1, team=1, compiler=compiler)
@@ -53,17 +53,17 @@ def unchanged(loop):
 
 
 def typed(value):
-    """La valeur avec son type : 1, 1.0 et True sont différents."""
+    """The value with its type: 1, 1.0 and True are different."""
     if isinstance(value, list):
         return [typed(item) for item in value]
     return type(value), repr(value)
 
 
 def outcome(algorithm, arguments, engine, **options):
-    """Tout ce que l'utilisateur peut voir d'une exécution."""
+    """Everything that a user can see of a run."""
     copies = [value.copy() if isinstance(value, list) else value for value in arguments]
     try:
-        with warnings.catch_warnings():  # en Python pur, NumPy signale les dépassements
+        with warnings.catch_warnings():  # in pure Python, NumPy reports overflows
             warnings.simplefilter("ignore", RuntimeWarning)
             result = algorithm.run(*copies, engine=engine, **options)
     except (AccessViolation, PramRuntimeError) as error:
@@ -73,7 +73,7 @@ def outcome(algorithm, arguments, engine, **options):
 
 
 def check(algorithm, *arguments, compiler=unchanged, **options):
-    """Compare les deux moteurs ; retourne ce qu'on voit, et ce qui a été compilé."""
+    """Compare the two engines; return what is seen, and what was compiled."""
     spy = Spy(compiler)
     expected = outcome(algorithm, arguments, NoAccelerator(), **options)
     assert outcome(algorithm, arguments, spy, **options) == expected
@@ -81,18 +81,18 @@ def check(algorithm, *arguments, compiler=unchanged, **options):
 
 
 def loop(*lines, header="for i in range(len(X)) in parallel:", before=(), after=()):
-    """Un algorithme dont ``lines`` sont les instructions d'une boucle parallèle."""
+    """An algorithm where ``lines`` are the statements of a parallel loop."""
     return Algorithm("\n".join([
         "def f(X, Y, op):", *(f"    {line}" for line in before), f"    {header}",
         *(f"        {line}" for line in lines), *(f"    {line}" for line in after)]))
 
 
-# ---- calculs ---------------------------------------------------------------------------
+# ---- computations-----------------------------------------------------------------------
 
 BINARY = ["+", "-", "*", "/", "//", "%", "&", "|", "^", "<", "<=", ">", ">=", "==", "!="]
 INTEGERS = [0, 1, -1, 2, -3, 7, 2**53, 2**53 + 1, BIG, -BIG, 2**63 - 1, -2**63]
 REALS = [0.0, -0.0, 1.0, 0.5, -2.5, 1e300, float("inf"), float("nan"), 2.0**53]
-KINDS = {"entiers": INTEGERS, "réels": REALS, "booléens": [True, False],
+KINDS = {"integers": INTEGERS, "reals": REALS, "booleans": [True, False],
          "None": [None, 0, 3]}
 
 
@@ -151,20 +151,20 @@ def test_a_function_with_its_own_constant_is_not_confused_with_another():
     assert done == [False]
 
 
-# ---- mémoire ---------------------------------------------------------------------------
+# ---- memory ----------------------------------------------------------------------------
 
 @pytest.mark.parametrize("lines, is_compiled", [
     (["t = X[i]", "X[i] = t"], [True] * 2),
-    (["t = i", "t = 1.5", "X[i] = t"], [True] * 3),                    # t change de type
+    (["t = i", "t = 1.5", "X[i] = t"], [True] * 3),                    # t changes type
     (["if i % 2 == 0:", "    t = i", "else:", "    t = None", "X[i] = t"], [True] * 4),
     (["if i % 2 == 0:", "    t = i", "else:", "    t = 0.5", "X[i] = t"],
-     [True, True, True, False]),                                      # deux types
+     [True, True, True, False]),                                      # two types
     (["i = i + 1", "X[i - 1] = i"], [True] * 2),
     (["if i > 0:", "    i = 0.5", "X[0 if i else 1] = 7"], [True, True, False]),
     (["if i == 1:", "    X[i] = 2.5"], [True] * 2),
     (["if i == 1:", "    X[i] = None"], [True] * 2),
-    (["T = array(2, i)", "X[i] = T[1]"], [False]),                    # un tableau privé
-    (["for n in range(1):", "    X[i] = n"], [True]),                 # n devient privée
+    (["T = array(2, i)", "X[i] = T[1]"], [False]),                    # a private array
+    (["for n in range(1):", "    X[i] = n"], [True]),                 # n becomes private
     (["if i == 0:", "    for n in range(1):", "        X[i] = n", "X[i] = n"],
      [True, False, False]),
     (["X[i] = n + len(X)"], [True]), (["X[i] = word"], [False]), (["X[i] = nothing"], [True]),
@@ -185,7 +185,7 @@ def test_memory_is_the_same(lines, is_compiled):
 def test_errors_are_the_same(line):
     (kind, message, *_), _ = check(
         loop(line, before=["n = 3", "Z = array(n)"]), [5, 6, 7], [1], None)
-    assert kind is PramRuntimeError and message.startswith("ligne 5 : PE ")
+    assert kind is PramRuntimeError and message.startswith("line 5: PE ")
 
 
 def test_the_same_array_can_have_two_names():
@@ -209,10 +209,10 @@ def f(X):
     both(X, X)
 """)
     (_, message, *_), done = check(algorithm, [1, 2])
-    assert "la case X[0] est lue par 2 PE (0, 1)" in message and done == []
+    assert "cell X[0] is read by 2 PEs (0, 1)" in message and done == []
 
 
-# ---- modèles ---------------------------------------------------------------------------
+# ---- models ----------------------------------------------------------------------------
 
 @pytest.mark.parametrize("model", [Model.EREW, Model.CREW, Model.CRCW])
 @pytest.mark.parametrize("header", [
@@ -230,11 +230,11 @@ def test_each_model_allows_or_refuses_the_same_accesses(line, header, model):
 
 
 WRITES = {
-    "arbitraire": ArbitraryWrite, "consistant": ConsistentWrite,
-    "max": lambda: MergeWrite(max), "somme": lambda: MergeWrite(lambda a, b: a + b),
-    "différence": lambda: MergeWrite(operator.sub), "division": lambda: MergeWrite(
-        operator.truediv), "inconnue": lambda: MergeWrite(lambda a, b: 2 * a + b),
-    "au hasard": lambda: ArbitraryWrite(seed=3)}
+    "arbitrary": ArbitraryWrite, "consistent": ConsistentWrite,
+    "max": lambda: MergeWrite(max), "sum": lambda: MergeWrite(lambda a, b: a + b),
+    "difference": lambda: MergeWrite(operator.sub), "division": lambda: MergeWrite(
+        operator.truediv), "unknown": lambda: MergeWrite(lambda a, b: 2 * a + b),
+    "random": lambda: ArbitraryWrite(seed=3)}
 
 
 @pytest.mark.parametrize("values", [
@@ -249,7 +249,7 @@ def test_concurrent_writes_are_the_same(writes, header, values):
         for target in ("Y[i // 3]", "v", "Y[0]", "X[i]"):
             algorithm = loop(f"{target} = X[i]", header=header, before=["v = 0"],
                              after=["return v"])
-            # une politique au hasard ne doit pas être partagée : chaque moteur a la sienne
+            # a random policy must not be shared: each engine has its own
             expected = outcome(algorithm, [values, [7, 7], None], NoAccelerator(),
                                model=Model.CRCW, writes=WRITES[writes]())
             assert expected == outcome(algorithm, [values, [7, 7], None], Spy(unchanged),
@@ -259,7 +259,7 @@ def test_concurrent_writes_are_the_same(writes, header, values):
 
 
 def test_a_refused_step_changes_nothing_and_signs_again():
-    """Un pas peut échouer après avoir signé des cases : l'exécution suivante réussit."""
+    """A step can fail after it has signed cells: the next run succeeds."""
     algorithm = loop("X[i % len(Y)] = i")
     spy = Spy(unchanged)
     with pytest.raises(AccessViolation):
@@ -267,7 +267,7 @@ def test_a_refused_step_changes_nothing_and_signs_again():
     assert algorithm.run([1, 2, 3], [0] * 3, None, engine=spy).arrays["X"] == [0, 1, 2]
 
 
-# ---- boucles ---------------------------------------------------------------------------
+# ---- loops -----------------------------------------------------------------------------
 
 @pytest.mark.parametrize("bounds, is_compiled", [
     ("i", True), ("1, i + 1", True), ("i, 0, -1", True), ("0, 5, i + 1", True),
@@ -296,11 +296,11 @@ def test_while_loops_wait_for_the_slowest():
     assert all(done)
 
 
-# ---- blocs -----------------------------------------------------------------------------
+# ---- blocks ----------------------------------------------------------------------------
 
 @pytest.fixture
 def small_blocks(monkeypatch):
-    """Des blocs de 3 PE."""
+    """Blocks of 3 PEs."""
     for module in (accelerator, teams):
         monkeypatch.setattr(module, "BLOCK", 3)
     monkeypatch.setattr(teams, "_FULL", np.arange(3, dtype=np.uint16))
@@ -321,13 +321,13 @@ def test_blocks_do_not_change_anything(small_blocks, lines, model, writes):
 
 def test_an_error_gives_the_first_pes_and_the_true_number(monkeypatch):
     monkeypatch.setattr(accelerator, "MAX_CULPRITS", 4)
-    with pytest.raises(AccessViolation, match=r"est lue par 20 PE \(0, 1, 2, 3, \.\.\.\)"
+    with pytest.raises(AccessViolation, match=r"is read by 20 PEs \(0, 1, 2, 3, \.\.\.\)"
                        ) as caught:
         loop("t = X[0]").run([1] * 20, [], None, engine=Spy(unchanged))
     assert caught.value.culprits == (0, 1, 2, 3)
 
 
-# ---- le moteur lui-même ----------------------------------------------------------------
+# ---- the engine itself -----------------------------------------------------------------
 
 def test_small_teams_and_rare_actions_are_not_compiled():
     sizes = []
@@ -386,7 +386,7 @@ def test_the_compiled_code_is_kept_but_not_the_data():
     algorithm = loop("X[i] = X[i] + 1")
     for values in ([1, 2], [3, 4, 5], [1.5]):
         algorithm.run(values, [], None, engine=engine)
-    assert len(kernels) == 2  # un pour les entiers, un pour les réels
+    assert len(kernels) == 2  # one for the integers, one for the real numbers
     reference = weakref.ref(algorithm.main)
     del algorithm
     gc.collect()
@@ -407,7 +407,7 @@ def test_several_threads_can_use_the_same_engine():
 
 
 def test_numba_gives_the_same_results():
-    """Quelques instructions de chaque sorte : compiler prend du temps."""
+    """A few statements of each kind: compiling takes time."""
     algorithm = loop(
         "t = X[i]", "r = t / 2 if t > 2 else None", "big = (t * t - 1) // (abs(t) + 1) % 7",
         "if r is not None and r >= 1.5 or t == 1:",
@@ -431,4 +431,4 @@ def test_numba_refuses_integers_that_do_not_fit(symbol):
 @pytest.mark.parametrize("line", ["X[0] = i", "t = X[0]"])
 def test_numba_finds_the_same_culprits(line):
     (kind, message, *_), _ = check(loop(line), list(range(12)), [], None, compiler=compiled)
-    assert kind is AccessViolation and "par 12 PE (0, 1, 2, 3, 4, 5, 6, 7, ...)" in message
+    assert kind is AccessViolation and "by 12 PEs (0, 1, 2, 3, 4, 5, 6, 7, ...)" in message

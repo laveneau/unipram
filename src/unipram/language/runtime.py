@@ -1,7 +1,7 @@
-"""L'exécution synchrone : tous les PE actifs exécutent la même instruction.
+"""Synchronous execution: all the active PEs run the same statement.
 
-Une instruction (une affectation ou un test) est un **pas** de la machine : les PE lisent,
-puis calculent, l'arbitre contrôle le modèle, et enfin les écritures prennent effet.
+A statement (an assignment or a test) is one **step** of the machine: the PEs read, then
+compute, the referee checks the model, and finally the writes take effect.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
+from unipram.display import counted
 from unipram.language.accelerator import Engine
 from unipram.language.cells import fits
 from unipram.language.errors import PramRuntimeError
@@ -22,16 +23,16 @@ from unipram.source import SourceLine
 
 __all__ = ["Costs", "Machine"]
 
-#: Au-delà, une procédure s'appelle sans doute sans fin (avant la limite de Python).
+#: Beyond this, a procedure probably calls itself forever (before Python's own limit).
 MAX_DEPTH = 50
 
-#: Au-delà, les tours d'une boucle ``for`` sont rangés dans des tableaux.
+#: Beyond this, the turns of a ``for`` loop are stored in arrays.
 MANY = 256
 
 
 @dataclass
 class Costs:
-    """Les coûts : pas, travail, et plus grand nombre de PE actifs pendant un pas."""
+    """The costs: steps, work, and the largest number of active PEs in one step."""
 
     steps: int = 0
     work: int = 0
@@ -43,14 +44,15 @@ class Costs:
         self.processors = max(self.processors, processors)
 
     def __str__(self) -> str:
-        return f"{self.steps} pas, travail {self.work}, {self.processors} PE au plus"
+        return (f"{counted(self.steps, 'step')}, work {self.work}, "
+                f"at most {counted(self.processors, 'PE')}")
 
 
 class Machine:
-    """Exécute les pas et les compte.
+    """Runs the steps and counts them.
 
-    :param engine: fait les pas qu'il peut ; ``interpreter`` fait les autres.
-    :param max_steps: au-delà, l'algorithme est arrêté : une boucle est sans doute infinie.
+    :param engine: does the steps it can; ``interpreter`` does the others.
+    :param max_steps: beyond this, the algorithm is stopped: a loop is probably infinite.
     """
 
     def __init__(self, interpreter: Interpreter, engine: Engine,
@@ -62,23 +64,23 @@ class Machine:
         self._depth = 0
 
     def step(self, line: SourceLine, team: Team, action: Action) -> Split:
-        """Un pas : chaque PE de ``team`` exécute ``action``.
+        """One step: each PE of ``team`` runs ``action``.
 
-        :raises AccessViolation: si le pas ne respecte pas le modèle.
-        :raises PramRuntimeError: si un PE ne peut pas exécuter l'instruction.
+        :raises AccessViolation: if the step does not respect the model.
+        :raises PramRuntimeError: if a PE cannot run the statement.
         """
         if self.costs.steps == self._max_steps:
-            raise PramRuntimeError(line, f"arrêt après {self._max_steps} pas : cette boucle "
-                                         "se termine-t-elle ?")
+            raise PramRuntimeError(line, f"stopped after {self._max_steps} steps: does this "
+                                         "loop end?")
         self.costs.add(len(team.members))
         step = Step(self.costs.steps, line, team, action)
         return self._engine.step(step, self._interpreter) or self._interpreter.step(step)
 
     def turns(self, line: SourceLine, team: Team, action: Action) -> Turns:
-        """Les tours d'une boucle ``for`` ; ``action`` donne le ``range`` de chaque PE."""
+        """The turns of a ``for`` loop; ``action`` gives the ``range`` of each PE."""
         place = self._place(line, team)
         names, members = team.names, team.members
-        if names.shares(action.names):  # le même pour tous les PE
+        if names.shares(action.names):  # the same for all the PEs
             ((_, values),) = self._interpreter.evaluate(
                 self._place(line, team.only(Listed([next(iter(members))]))), action.act)
             if len(members) > MANY and fits(values):
@@ -89,12 +91,12 @@ class Machine:
 
     def evaluate(self, line: SourceLine, team: Team,
                  expression: Callable[[Scope], Any]) -> list[tuple[int, Any]]:
-        """La valeur d'une expression pour chaque PE, sans compter de pas."""
+        """The value of an expression for each PE, without counting a step."""
         return self._interpreter.evaluate(self._place(line, team), expression)
 
     def evaluate_once(self, line: SourceLine, team: Team,
                       expression: Callable[[Scope], Any]) -> Any:
-        """La valeur d'une expression de la partie séquentielle, sans compter de pas."""
+        """The value of an expression of the sequential part, without counting a step."""
         ((_, value),) = self.evaluate(line, team, expression)
         return value
 
@@ -103,10 +105,10 @@ class Machine:
 
     @contextmanager
     def call(self, line: SourceLine, name: str) -> Iterator[None]:
-        """Encadre l'appel d'une procédure ; refuse trop d'appels imbriqués."""
+        """Surround the call to a procedure; refuse too many nested calls."""
         if self._depth == MAX_DEPTH:
-            raise PramRuntimeError(line, f"{name} s'appelle sans fin ({MAX_DEPTH} appels "
-                                         "imbriqués)")
+            raise PramRuntimeError(line, f"{name} calls itself forever ({MAX_DEPTH} nested "
+                                         "calls)")
         self._depth += 1
         try:
             yield

@@ -1,8 +1,8 @@
-"""Traduire une instruction en une boucle compilée, qui donne les mêmes résultats.
+"""Translate a statement into a compiled loop that gives the same results.
 
-La boucle parcourt les PE. Dès que le résultat pourrait ne pas être celui de Python (une
-erreur, un entier trop grand...), elle **refuse** : elle s'arrête sans rien modifier, et
-l'interpréteur refait le pas.
+The loop goes over the PEs. As soon as the result might differ from Python's (an error,
+an integer that is too large...), it **refuses**: it stops without changing anything, and
+the interpreter does the step again.
 """
 
 from __future__ import annotations
@@ -21,52 +21,52 @@ from unipram.language.cells import BOOL, INT, IS_EMPTY, IS_NONE, IS_VALUE, REAL,
 __all__ = ["BLOCK", "GLOBALS", "Access", "Argument", "Code", "Mark", "Operand", "Parameter",
            "ReadRule", "UnsupportedError", "Value", "WriteRule"]
 
-#: Les bornes d'un ``range`` restent en deçà : ses calculs tiennent dans 64 bits.
+#: The bounds of a ``range`` stay below this: its computations fit in 64 bits.
 FAR = 1 << 61
 
-#: Le nombre de PE qu'un appel du code compilé traite au plus.
+#: The largest number of PEs that one call to the compiled code handles.
 BLOCK = 1 << 16
 
-#: Ce que le code compilé connaît.
+#: What the compiled code knows.
 GLOBALS = {"np": np, "inf": np.inf,
            "MIN": np.int64(-(1 << 63)), "MAX": np.int64((1 << 63) - 1)}
 
 
 class UnsupportedError(Exception):
-    """Le code compilé ne sait pas faire cette instruction : l'interpréteur la fera."""
+    """Compiled code cannot do this statement: the interpreter will do it."""
 
 
 class Access(IntEnum):
-    """Les sortes d'accès à la mémoire partagée."""
+    """The kinds of access to the shared memory."""
 
     READ = 0
     WRITE = 1
 
     def site(self, memory: object) -> int:
-        """Le numéro de cette sorte d'accès à cette mémoire, même si elle a deux noms."""
+        """The number of this kind of access to this memory, even if it has two names."""
         return 2 * id(memory) + self
 
 
 class Mark(IntEnum):
-    """Ce que la boucle compilée note, en plus des signatures."""
+    """What the compiled loop records, besides the signatures."""
 
-    #: le premier PE qui a lu, ou écrit, une case que le modèle refuse
+    #: the first PE that read, or wrote to, a cell refused by the model
     READ = 0
     WRITE = 1
-    #: le nombre de cases écrites
+    #: the number of written cells
     WRITTEN = 2
-    #: le nombre de PE qui ont utilisé la case surveillée
+    #: the number of PEs that used the watched cell
     SEEN = 3
-    #: le premier PE qui a écrit une autre valeur dans la case refusée
+    #: the first PE that wrote another value to the refused cell
     OTHER = 4
 
 
 @dataclass(frozen=True)
 class Value:
-    """Une valeur dans le code : son type et son texte.
+    """A value in the code: its type and its text.
 
-    :param kind: ``None`` pour la valeur ``None``.
-    :param state: la variable qui contient son état, si elle peut valoir ``None``.
+    :param kind: ``None`` for the value ``None``.
+    :param state: the variable that contains its state, if it can be ``None``.
     """
 
     kind: Kind | None
@@ -75,94 +75,94 @@ class Value:
 
 
 class Argument(Protocol):
-    """L'argument d'une fonction."""
+    """The argument of a function."""
 
     def lower(self, code: Code) -> Value:
-        """Sa valeur."""
+        """Its value."""
 
     def length(self, code: Code) -> Value:
-        """La taille du tableau qu'il désigne."""
+        """The size of the array it refers to."""
 
 
 class Operand(ABC):
-    """Ce que désigne un nom dans l'instruction ; par défaut, aucun usage n'est permis."""
+    """What a name refers to in the statement; by default, it cannot be used at all."""
 
     @property
     @abstractmethod
     def key(self) -> Hashable:
-        """Ce dont le code dépend ; ses autres données sont des paramètres."""
+        """What the code depends on; its other data are parameters."""
 
     def load(self, code: Code, name: str) -> Value:
-        """La valeur de la variable ``name``."""
+        """The value of the variable ``name``."""
         raise UnsupportedError(name)
 
     def element(self, code: Code, name: str, index: Value) -> Value:
-        """La valeur de la case ``name[index]``."""
+        """The value of the cell ``name[index]``."""
         raise UnsupportedError(name)
 
     def length(self, code: Code, name: str) -> Value:
-        """La taille du tableau ``name``."""
+        """The size of the array ``name``."""
         raise UnsupportedError(name)
 
     def call(self, code: Code, name: str, arguments: Sequence[Argument]) -> Value:
-        """Le résultat de la fonction ``name``."""
+        """The result of the function ``name``."""
         raise UnsupportedError(name)
 
     def assign(self, code: Code, name: str, value: Value) -> None:
-        """Modifie la variable ``name`` à la fin du pas."""
+        """Change the variable ``name`` at the end of the step."""
         raise UnsupportedError(name)
 
     def assign_element(self, code: Code, name: str, index: Value, value: Value) -> None:
-        """Modifie la case ``name[index]`` à la fin du pas."""
+        """Change the cell ``name[index]`` at the end of the step."""
         raise UnsupportedError(name)
 
     def commit(self, kind: Kind, written: int, positions: Iterable[np.ndarray],
                everyone: bool) -> None:
-        """Écrit les valeurs que le code a préparées.
+        """Write the values that the code has prepared.
 
-        :param kind: le type de ces valeurs.
-        :param written: le nombre de cases partagées à modifier.
-        :param positions: les positions des PE actifs.
-        :param everyone: tous les PE de la boucle parallèle sont-ils actifs ?
+        :param kind: the type of these values.
+        :param written: the number of shared cells to change.
+        :param positions: the positions of the active PEs.
+        :param everyone: are all the PEs of the parallel loop active?
         """
-        raise UnsupportedError("rien à écrire")
+        raise UnsupportedError("nothing to write")
 
 
 @dataclass(frozen=True)
 class Parameter:
-    """Un paramètre de la boucle : une donnée de l'opérande ``operand``."""
+    """A parameter of the loop: some data of the operand ``operand``."""
 
     operand: str
     get: Callable[[Any], Any]
 
 
 class ReadRule(ABC):
-    """Ce que le modèle permet pour les lectures de la mémoire partagée."""
+    """What the model allows when the shared memory is read."""
 
     @abstractmethod
     def check(self, code: Code, name: str, cell: str) -> None:
-        """Contrôle la lecture d'une case."""
+        """Check the read of a cell."""
 
 
 class WriteRule(ABC):
-    """Ce que devient une case déjà écrite pendant le pas."""
+    """What happens to a cell that has already been written during the step."""
 
     @abstractmethod
     def again(self, code: Code, old: Value, new: Value, writer: str) -> None:
-        """Un autre PE écrit ``new`` ; la valeur ``old`` vient de ``writer``."""
+        """Another PE writes ``new``; the value ``old`` comes from ``writer``."""
 
 
 class Code:
-    """Le code de la boucle, que les nœuds d'une instruction écrivent.
+    """The code of the loop, which the nodes of a statement write.
 
-    :param operands: ce que désigne chaque nom.
+    :param operands: what each name refers to.
     """
 
     def __init__(self, operands: Mapping[str, Operand], reads: ReadRule,
                  writes: WriteRule) -> None:
         self.reads = reads
         self.writes = writes
-        #: le type des valeurs écrites à la fin du pas
+        #: the type of the values written at the end of the step
         self.written = INT
         self.parameters: dict[str, Parameter] = {}
         self._operands = operands
@@ -173,7 +173,7 @@ class Code:
 
     @property
     def source(self) -> str:
-        """Le texte de la boucle."""
+        """The text of the loop."""
         head = ["def kernel(start, offsets, base, marks, watched, watched_cell, seen, "
                 f"yes, no, bounds, {', '.join(self.parameters)}):",
                 "    chosen = 0",
@@ -182,60 +182,60 @@ class Code:
                 "        tag = base + pe"]
         return "\n".join([*head, *self._lines, "    return chosen", ""])
 
-    # ---- les lignes ----
+    # ---- lines ----
 
     def line(self, text: str) -> None:
         self._lines.append("    " * self._indent + text)
 
     @contextmanager
     def block(self, header: str) -> Iterator[None]:
-        """Les lignes ajoutées ensuite sont dans ce bloc : un ``if``, par exemple."""
+        """The lines added next are in this block: an ``if``, for example."""
         self.line(header)
         self._indent += 1
         yield
         self._indent -= 1
 
     def fresh(self) -> str:
-        """Le nom d'une nouvelle variable."""
+        """The name of a new variable."""
         self._count += 1
         return f"t{self._count}"
 
     def let(self, text: str) -> str:
-        """Une nouvelle variable qui contient ce résultat."""
+        """A new variable that contains this result."""
         name = self.fresh()
         self.line(f"{name} = {text}")
         return name
 
     def refuse(self, condition: str) -> None:
-        """Si cette condition est vraie, l'interpréteur doit refaire le pas."""
+        """If this condition is true, the interpreter must do the step again."""
         self.line(f"if {condition}: return -1")
 
     def answer(self, test: str) -> None:
-        """Chaque PE répond à un test."""
+        """Each PE answers a test."""
         self.line("yes[chosen] = offsets[k]")
         self.line("no[k - chosen] = offsets[k]")
         self.line(f"chosen += {test}")
 
     def turns(self, *bounds: str) -> None:
-        """Chaque PE note le début, la fin et le pas de son ``range``."""
+        """Each PE records the start, the stop and the step of its ``range``."""
         for number, bound in enumerate(bounds):
             self.refuse(f"not ({-FAR} <= {bound} <= {FAR})")
             self.line(f"bounds[{number}, k] = {bound}")
         self.refuse(f"bounds[{len(bounds) - 1}, k] == 0")
 
-    # ---- les noms ----
+    # ---- names ----
 
     def operand(self, name: str) -> Operand:
         return self._operands[name]
 
     def parameter(self, name: str, what: str, get: Callable[[Any], Any]) -> str:
-        """Un paramètre de la boucle, que ``get`` trouve dans l'opérande ``name``."""
+        """A parameter of the loop, which ``get`` finds in the operand ``name``."""
         parameter = f"v{self._numbers[name]}_{what}"
         self.parameters[parameter] = Parameter(name, get)
         return parameter
 
     def watch(self, name: str, access: Access, cell: str) -> None:
-        """Si cette case est surveillée, note le PE (une fois)."""
+        """If this cell is watched, record the PE (once)."""
         site = self.parameter(name, f"site{access:d}", lambda own: access.site(own.memory))
         count = f"marks[{Mark.SEEN:d}]"
         with self.block(f"if watched == {site} and watched_cell == {cell}:"):
@@ -243,7 +243,7 @@ class Code:
                 self.line(f"seen[{count}] = pe")
                 self.line(f"{count} += 1")
 
-    # ---- les valeurs ----
+    # ---- values ----
 
     def constant(self, value: Any) -> Value:
         kind = kind_of(value)
@@ -254,7 +254,7 @@ class Code:
         return Value(kind, self.let(f"{kind.cast}({value!r})"))
 
     def solid(self, value: Value) -> Value:
-        """La même valeur, qui ne peut pas être ``None``."""
+        """The same value, which cannot be ``None``."""
         if value.kind is None:
             raise UnsupportedError("None")
         if value.state is not None:
@@ -262,7 +262,7 @@ class Code:
         return Value(value.kind, value.text)
 
     def number(self, value: Value) -> Value:
-        """Le même nombre ; un booléen devient un entier."""
+        """The same number; a boolean becomes an integer."""
         value = self.solid(value)
         return self.converted(value, INT) if value.kind is BOOL else value
 
@@ -270,37 +270,37 @@ class Code:
         return Value(kind, self.let(f"{kind.cast}({value.text})"))
 
     def integer(self, value: Value) -> str:
-        """Le texte d'un entier."""
+        """The text of an integer."""
         value = self.number(value)
         if value.kind is REAL:
-            raise UnsupportedError("un réel à la place d'un entier")
+            raise UnsupportedError("a real number instead of an integer")
         return value.text
 
     def truth(self, value: Value) -> str:
-        """Le texte d'un test : cette valeur est-elle vraie ?"""
+        """The text of a test: is this value true?"""
         if value.kind is None:
             return "False"
         test = value.text if value.kind is BOOL else f"({value.text} != 0)"
         return test if value.state is None else f"({value.state} == {IS_VALUE} and {test})"
 
     def is_none(self, value: Value) -> str:
-        """Le texte d'un test : cette valeur est-elle ``None`` ?"""
+        """The text of a test: is this value ``None``?"""
         if value.kind is None:
             return "True"
         return "False" if value.state is None else f"({value.state} == {IS_NONE})"
 
     def state(self, value: Value) -> str:
-        """L'état d'une valeur."""
+        """The state of a value."""
         return value.state or str(IS_NONE if value.kind is None else IS_VALUE)
 
     def stored(self, values: str, states: str, cell: str, kind: Kind) -> Value:
-        """La valeur d'une case, qui ne doit pas être vide."""
+        """The value of a cell, which must not be empty."""
         state = self.let(f"{states}[{cell}]")
         self.refuse(f"{state} == {IS_EMPTY}")
         return Value(kind, self.let(f"{values}[{cell}]"), state)
 
     def choose(self, test: str, yes: Callable[[], Value], no: Callable[[], Value]) -> Value:
-        """Une des deux valeurs ; le code de l'autre n'est pas exécuté."""
+        """One of the two values; the code of the other one is not run."""
         text, state = self.fresh(), self.fresh()
         kinds, ends = [], []
         for header, branch in ((f"if {test}:", yes), ("else:", no)):
@@ -311,7 +311,7 @@ class Code:
                 self.line("pass")
         kind, *others = {kind for kind in kinds if kind is not None} or {INT}
         if others:
-            raise UnsupportedError("deux types différents")
+            raise UnsupportedError("two different types")
         for place, indent, value in ends:
             result = value.text if value.kind else f"{kind.cast}(0)"
             self._lines[place] = (f"{indent}{text}, {state} = {result}, "

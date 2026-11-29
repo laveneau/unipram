@@ -1,4 +1,4 @@
-"""Les règles d'une instruction, communes à toutes les machines."""
+"""The rules of an instruction, the same for all machines."""
 
 import functools
 
@@ -12,7 +12,7 @@ COUNT = 0
 
 
 def valid(pe, x, y, limit):
-    """Une instruction avec tout ce qui est permis."""
+    """An instruction with everything that is allowed."""
     total = 0
     for i in range(limit):
         total += x[i]
@@ -29,7 +29,7 @@ def default_value(pe, t, jump=1):
 
 
 def nested_lambda(pe, t):
-    f = lambda: 1  # noqa: E731 (c'est ce qui est testé)
+    f = lambda: 1  # noqa: E731 (this is what is tested)
     t[pe] = f()
 
 
@@ -109,27 +109,27 @@ def test_a_valid_instruction():
 
 
 @pytest.mark.parametrize("step, message", [
-    (no_parameter, "numéro de PE"),
-    (default_value, "paramètres positionnels simples"),
-    (nested_lambda, "pas de fonction ni de classe imbriquée"),
-    (nested_function, "pas de fonction ni de classe imbriquée"),
-    (reassigned, "jump est réaffecté"),
-    (loop_on_a_parameter, "jump est réaffecté"),
-    (writes_to_a_global, "TABLE est écrit"),
-    (writes_to_pe, "premier paramètre est le numéro de PE"),
-    (writes_in_two_dimensions, r"t\[pe\] est écrit"),
-    (deletes_a_cell, "TABLE est écrit"),
-    (changes_a_global, "COUNT est une variable extérieure"),
-    (make_nonlocal()[0], "count est une variable extérieure"),
-    (changes_an_attribute, "valid.count est modifié"),
-    (decorated, "n'est pas une fonction simple"),
-    (Steps().method, "n'est pas une fonction simple"),
-    (functools.partial(valid, 0), "n'est pas une fonction simple"),
-    (WITHOUT_SOURCE["step"], "introuvable"),
-    (UNREADABLE[1], "n'est pas une fonction"),
-    (len, "n'est pas une fonction"),
-    (SimulatedPRAM, "n'est pas une fonction"),
-    (lambda pe, t: None, "n'est pas une fonction"),
+    (no_parameter, "PE number"),
+    (default_value, "plain positional parameters"),
+    (nested_lambda, "nested functions and classes"),
+    (nested_function, "nested functions and classes"),
+    (reassigned, "jump is reassigned"),
+    (loop_on_a_parameter, "jump is reassigned"),
+    (writes_to_a_global, "TABLE is written"),
+    (writes_to_pe, "first parameter is the PE number"),
+    (writes_in_two_dimensions, r"t\[pe\] is written"),
+    (deletes_a_cell, "TABLE is written"),
+    (changes_a_global, "COUNT is defined outside"),
+    (make_nonlocal()[0], "count is defined outside"),
+    (changes_an_attribute, "valid.count is modified"),
+    (decorated, "is not a plain function"),
+    (Steps().method, "is not a plain function"),
+    (functools.partial(valid, 0), "is not a plain function"),
+    (WITHOUT_SOURCE["step"], "cannot be found"),
+    (UNREADABLE[1], "is not a plain function"),
+    (len, "is not a plain function"),
+    (SimulatedPRAM, "is not a plain function"),
+    (lambda pe, t: None, "is not a plain function"),
 ])
 def test_everything_else_is_refused(step, message):
     with pytest.raises(TypeError, match=message):

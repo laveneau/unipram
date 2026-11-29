@@ -1,4 +1,4 @@
-"""L'exécution : une instruction est un pas, et chaque PE a ses variables privées."""
+"""How algorithms run: a statement is a step, and each PE has its private variables."""
 
 import numpy as np
 import pytest
@@ -24,7 +24,7 @@ def result_of(*lines, values=(5, 1, 2), **options):
     return body(*lines).run(list(values), **options)
 
 
-# ---- calculs ---------------------------------------------------------------------------
+# ---- computations-----------------------------------------------------------------------
 
 @pytest.mark.parametrize("expression, expected", [
     ("7 + 2 * 3", 13), ("7 // 2 - 7 % 4", 0), ("7 / 2", 3.5), ("2 ** 3", 8),
@@ -48,24 +48,24 @@ def test_return_stops_the_algorithm():
     assert result_of("while True:", "    X[0] = 1", "    return X").result == [1, 1, 2]
 
 
-# ---- pas et coûts ----------------------------------------------------------------------
+# ---- steps and costs------------------------------------------------------------------
 
 def test_each_assignment_and_each_test_is_one_step():
     costs = result_of(
-        "n = len(X)",                        # 1 pas
+        "n = len(X)",                        # 1 step
         "for i in range(n) in parallel:",
-        "    t = X[i]",                      # 1 pas, 3 PE
-        "    if t > 1:",                     # 1 pas, 3 PE
-        "        X[i] += 1",                 # 1 pas, 2 PE
+        "    t = X[i]",                      # 1 step, 3 PEs
+        "    if t > 1:",                     # 1 step, 3 PEs
+        "        X[i] += 1",                 # 1 step, 2 PEs
         "    else:",
-        "        X[i] = 0",                  # 1 pas, 1 PE
+        "        X[i] = 0",                  # 1 step, 1 PE
     ).costs
     assert (costs.steps, costs.work, costs.processors) == (5, 10, 3)
-    assert str(costs) == "5 pas, travail 10, 3 PE au plus"
+    assert str(costs) == "5 steps, work 10, at most 3 PEs"
 
 
 def test_what_is_not_an_instruction_costs_nothing():
-    costs = result_of('"""Un texte."""', "pass", "t = array(len(X), 0)",
+    costs = result_of('"""A text."""', "pass", "t = array(len(X), 0)",
                       "for i in range(0) in parallel:", "    X[i] = 0",
                       "for k in range(2):", "    pass",
                       "return t").costs
@@ -79,7 +79,7 @@ def test_a_branch_without_pe_costs_nothing():
 
 
 def test_both_branches_run_one_after_the_other():
-    """Le PE 1 lit dans la seconde branche ce que le PE 0 a écrit dans la première."""
+    """In the second branch, PE 1 reads what PE 0 wrote in the first one."""
     outcome = result_of("for i in range(2) in parallel:", "    if i == 0:", "        X[2] = 8",
                         "    else:", "        X[0] = X[2]")
     assert outcome.arrays["X"] == [8, 1, 8]
@@ -90,13 +90,13 @@ def test_all_reads_come_before_all_writes():
     assert outcome.arrays["X"] == [1, 2, 5]
 
 
-# ---- boucles ---------------------------------------------------------------------------
+# ---- loops -----------------------------------------------------------------------------
 
 def test_a_pe_waits_for_the_others_in_a_while():
     outcome = result_of("for i in range(len(X)) in parallel:", "    k = i", "    while k > 0:",
                         "        X[i] += 10", "        k -= 1", "    X[i] += 100")
     assert outcome.arrays["X"] == [105, 111, 122]
-    assert outcome.costs.steps == 1 + 3 + 2 * 2 + 1  # k, les tests, les deux tours, la fin
+    assert outcome.costs.steps == 1 + 3 + 2 * 2 + 1  # k, the tests, the two turns, the end
 
 
 def test_each_pe_has_its_own_sequential_loop():
@@ -127,7 +127,7 @@ def test_product_accepts_three_ranges():
     assert outcome.arrays["X"] == [1] * 8
 
 
-# ---- mémoire partagée ou privée --------------------------------------------------------
+# ---- shared or private memory ----------------------------------------------------------
 
 SPREAD = ("v = 0", "for i in range(1) in parallel:", "    v = X[0]",
           "for i in range(len(X)) in parallel:", "    X[i] = v")
@@ -139,8 +139,8 @@ def test_what_is_created_in_a_parallel_loop_is_private():
 
 
 def test_what_is_created_in_the_sequential_part_is_shared():
-    with pytest.raises(AccessViolation, match=r"pas 2 \(ligne 4\) : la variable total est écrite "
-                                              r"par 3 PE \(0, 1, 2\)"):
+    with pytest.raises(AccessViolation, match=r"step 2 \(line 4\): variable total is written "
+                                              r"by 3 PEs \(0, 1, 2\)"):
         result_of("total = 0", "for i in range(len(X)) in parallel:", "    total = X[i]")
 
 
@@ -150,7 +150,7 @@ def test_all_pes_can_read_what_the_sequential_part_wrote():
 
 
 def test_reading_what_a_pe_wrote_is_checked():
-    with pytest.raises(AccessViolation, match="la variable v est lue par 3 PE"):
+    with pytest.raises(AccessViolation, match="variable v is read by 3 PEs"):
         result_of(*SPREAD)
     assert result_of(*SPREAD, model=Model.CREW).arrays["X"] == [5, 5, 5]
 
@@ -167,14 +167,14 @@ def test_a_private_variable_hides_nothing_after_the_loop():
 
 
 def test_a_private_variable_disappears_after_the_loop():
-    with pytest.raises(PramRuntimeError, match="ligne 4 : t n'existe plus : créée dans une "
-                                               "boucle parallèle, elle était privée"):
+    with pytest.raises(PramRuntimeError, match="line 4: t no longer exists: it was created in "
+                                               "a parallel loop, so it was private"):
         result_of("for i in range(len(X)) in parallel:", "    t = X[i]", "return t")
 
 
 def test_the_next_loop_does_not_see_it_either():
     loop = "for i in range(len(X)) in parallel:"
-    with pytest.raises(PramRuntimeError, match="ligne 5 : PE 0 : t n'existe plus"):
+    with pytest.raises(PramRuntimeError, match="line 5: PE 0: t no longer exists"):
         result_of(loop, "    t = X[i]", loop, "    X[i] = t")
     assert result_of(loop, "    t = 1", loop, "    t = 2", "    X[i] = t").result is None
     assert result_of(loop, "    t = 1", "t = 2", "return t").result == 2
@@ -189,13 +189,13 @@ def test_a_pe_can_have_a_private_array():
 
 def test_a_shared_array_is_empty_until_it_is_written():
     assert repr(result_of("t = array(2)", "t[1] = 3", "return t").result) == "[?, 3]"
-    with pytest.raises(PramRuntimeError, match=r"t\[0\] n'a pas encore de valeur"):
+    with pytest.raises(PramRuntimeError, match=r"t\[0\] has no value yet"):
         result_of("t = array(2)", "X[0] = t[0]")
 
 
 def test_bounds_and_sizes_cannot_read_the_shared_memory_in_parallel():
     for line in ("for k in range(X[0]): pass", "t = array(X[0])"):
-        with pytest.raises(PramRuntimeError, match=r"PE 0 : copiez d'abord X\[0\] dans"):
+        with pytest.raises(PramRuntimeError, match=r"PE 0: first copy X\[0\] to"):
             result_of("for i in range(3) in parallel:", "    " + line)
 
 
@@ -204,43 +204,43 @@ def test_bounds_can_read_the_shared_memory_in_the_sequential_part():
     assert outcome.arrays["X"] == [0, 0, 2]
 
 
-# ---- erreurs ---------------------------------------------------------------------------
+# ---- errors ----------------------------------------------------------------------------
 
 @pytest.mark.parametrize("line, message", [
-    ("X[0] = Y", "Y n'a pas encore de valeur"),
-    ("X[0] = Y[0]", r"le tableau Y n'existe pas. Pour le créer : Y = array\(taille\)"),
-    ("X[0] = X", "X est un tableau, pas une valeur"),
-    ("X = 3", "X est un tableau : il manque un indice"),
-    ("if X == X: pass", "X est un tableau, pas une valeur"),
-    ("X[0] = len", "len est une fonction, pas une valeur"),
-    ("max = 3", "max est une fonction : choisissez un autre nom"),
-    ("X[0] = 1 // 0", "division par zéro"),
-    ("X[0] = 1 + None", "TypeError : "),
-    ("X[0] = abs(X)", "abs : X est un tableau, pas une valeur"),
-    ("X[0] = 1 + len(3)", "len attend un tableau"),
-    ("X[0] = len(X, X)", "len attend un tableau"),
-    ("X[0] = 1 + foo(2)", "foo n'est pas une fonction"),
-    ("X[0] = X(2)", "X n'est pas une fonction"),
-    ("foo(2)", "foo n'est pas une fonction"),
-    ("min(1, 2)", "le résultat de min n'est pas utilisé"),
-    ("f(X, 2)", r"f attend 1 argument\(s\), 2 reçu\(s\)"),
-    ("f(X)", "f s'appelle sans fin"),
-    ("X[0] = 1 + f(X)", "f est une procédure : appelez-la seule"),
-    ("t = array(1.5)", r"t = array\(1.5\) : la taille est un entier"),
-    ("t = array(-1)", r"t = array\(-1\) : la taille est négative"),
-    ("for i in range(3 / 2): pass", r"range\(1.5\) : il faut des entiers"),
-    ("for i in range(0, 4, 0): pass", r"range\(0, 4, 0\) : le pas ne peut pas être nul"),
+    ("X[0] = Y", "Y has no value yet"),
+    ("X[0] = Y[0]", r"the array Y does not exist. To create it: Y = array\(size\)"),
+    ("X[0] = X", "X is an array, not a value"),
+    ("X = 3", "X is an array: an index is missing"),
+    ("if X == X: pass", "X is an array, not a value"),
+    ("X[0] = len", "len is a function, not a value"),
+    ("max = 3", "max is a function: choose another name"),
+    ("X[0] = 1 // 0", "division by zero"),
+    ("X[0] = 1 + None", "TypeError: "),
+    ("X[0] = abs(X)", "abs: X is an array, not a value"),
+    ("X[0] = 1 + len(3)", "len expects an array"),
+    ("X[0] = len(X, X)", "len expects an array"),
+    ("X[0] = 1 + foo(2)", "foo is not a function"),
+    ("X[0] = X(2)", "X is not a function"),
+    ("foo(2)", "foo is not a function"),
+    ("min(1, 2)", "the result of min is not used"),
+    ("f(X, 2)", r"f expects 1 argument\(s\), got 2"),
+    ("f(X)", "f calls itself forever"),
+    ("X[0] = 1 + f(X)", "f is a procedure: call it alone"),
+    ("t = array(1.5)", r"t = array\(1.5\): the size must be an integer"),
+    ("t = array(-1)", r"t = array\(-1\): the size is negative"),
+    ("for i in range(3 / 2): pass", r"range\(1.5\): integers are needed"),
+    ("for i in range(0, 4, 0): pass", r"range\(0, 4, 0\): the step cannot be zero"),
 ])
 def test_a_wrong_instruction_is_refused_with_its_line(line, message):
-    with pytest.raises(PramRuntimeError, match=f"^ligne 2 : {message}") as caught:
+    with pytest.raises(PramRuntimeError, match=f"^line 2: {message}") as caught:
         result_of(line)
     assert caught.value.line.number == 2
 
 
 def test_an_error_names_the_pe():
-    with pytest.raises(PramRuntimeError, match=r"^ligne 3 : PE 2 : X\[3\] est hors du tableau"):
+    with pytest.raises(PramRuntimeError, match=r"^line 3: PE 2: X\[3\] is out of bounds"):
         result_of("for i in range(len(X)) in parallel:", "    X[i] = X[i + 1]")
-    with pytest.raises(PramRuntimeError, match=r"^ligne 3 : PE \(0, 1\) : division par zéro"):
+    with pytest.raises(PramRuntimeError, match=r"^line 3: PE \(0, 1\): division by zero"):
         result_of("for i, j in product(range(2), range(2)) in parallel:", "    a = 1 // (1 - j)")
 
 
@@ -249,17 +249,17 @@ def test_the_operation_of_the_user_can_fail():
         raise KeyError
 
     def refuses(a):
-        raise KeyError("raison")
+        raise KeyError("reason")
 
     algorithm = body("X[0] = op(1)", header="def f(X, op):")
-    with pytest.raises(PramRuntimeError, match="ligne 2 : KeyError$"):
+    with pytest.raises(PramRuntimeError, match="line 2: KeyError$"):
         algorithm.run([1], fails)
-    with pytest.raises(PramRuntimeError, match="ligne 2 : raison$"):
+    with pytest.raises(PramRuntimeError, match="line 2: reason$"):
         algorithm.run([1], refuses)
 
 
 def test_an_endless_loop_is_stopped():
-    with pytest.raises(PramRuntimeError, match="arrêt après 50 pas"):
+    with pytest.raises(PramRuntimeError, match="stopped after 50 steps"):
         result_of("while True:", "    X[0] = 1", max_steps=50)
 
 
@@ -285,7 +285,7 @@ def test_an_observer_can_ignore_every_event():
 
 
 def test_pairs_of_pes_are_named_in_a_violation():
-    with pytest.raises(AccessViolation, match=r"la case X\[0\] est lue par 2 PE "
+    with pytest.raises(AccessViolation, match=r"cell X\[0\] is read by 2 PEs "
                                               r"\(\(0, 0\), \(0, 1\)\)"):
         result_of("for i, j in product(range(1), range(2)) in parallel:", "    a = X[0]")
 
@@ -294,11 +294,11 @@ def test_the_write_policy_is_used():
     lines = ("total = 0", "for i in range(len(X)) in parallel:", "    total = X[i]",
              "return total")
     assert result_of(*lines, model=Model.CRCW).result == 5
-    with pytest.raises(AccessViolation, match="mode consistant violé"):
+    with pytest.raises(AccessViolation, match="consistent mode violated"):
         result_of(*lines, model=Model.CRCW, writes=ConsistentWrite())
 
 
-# ---- procédures et arguments -----------------------------------------------------------
+# ---- procedures and arguments ----------------------------------------------------------
 
 def test_a_procedure_changes_the_arrays_it_receives():
     algorithm = Algorithm("""
@@ -312,7 +312,7 @@ def shift(T, value):
         T[i] += value
     return T[len(T) - 1]
 """)
-    assert algorithm.main.name == "shift"  # la dernière
+    assert algorithm.main.name == "shift"  # the last one
     main = Algorithm(algorithm.source + "\ndef run(X):\n    last = main(X)\n    return last\n")
     outcome = main.run([1, 2])
     assert outcome.arrays["X"] == [5, 6] and outcome.result == 3
@@ -358,13 +358,13 @@ def f(X):
 """
     outcome = Algorithm(source).run([0])
     assert outcome.arrays["X"] == [5] and outcome.result == [1, 4]
-    with pytest.raises(PramRuntimeError, match="ligne 7 : t est un tableau : une case ne peut"):
+    with pytest.raises(PramRuntimeError, match="line 7: t is an array: a cell cannot"):
         Algorithm(source.replace("\n    t = build(2)", "\n    X[0] = build(2)")
                   .replace("def total(T):\n    return T[0] + T[1]\n\n", "")).run([0])
 
 
 def test_a_pe_cannot_call_a_procedure():
-    with pytest.raises(PramRuntimeError, match="ligne 3 : f est une procédure : un PE ne peut"):
+    with pytest.raises(PramRuntimeError, match="line 3: f is a procedure: a PE cannot"):
         result_of("for i in range(2) in parallel:", "    f(X)")
 
 
@@ -383,8 +383,8 @@ def test_an_algorithm_can_be_given_to_another():
 @pytest.mark.parametrize("values", [[1, 2], (1, 2), np.array([1, 2])])
 def test_lists_tuples_and_numpy_arrays_become_shared_arrays(values):
     outcome = body("X[0] = X[0] * 2 ** 70", header="def f(X):").run(values)
-    assert outcome.arrays["X"] == [2 ** 70, 2]  # des entiers Python : pas de débordement
-    assert list(values) == [1, 2]  # les données de départ ne changent pas
+    assert outcome.arrays["X"] == [2 ** 70, 2]  # Python integers: no overflow
+    assert list(values) == [1, 2]  # the input data do not change
 
 
 def test_a_numpy_number_becomes_a_number():
@@ -392,7 +392,7 @@ def test_a_numpy_number_becomes_a_number():
 
 
 def test_the_number_of_arguments_is_checked():
-    with pytest.raises(TypeError, match=r"f attend 2 argument\(s\) \(X, op\), 1 reçu\(s\)"):
+    with pytest.raises(TypeError, match=r"f expects 2 argument\(s\) \(X, op\), got 1"):
         body("pass", header="def f(X, op):").run([1])
 
 
@@ -404,7 +404,7 @@ def test_an_algorithm_is_read_from_a_file(tmp_path):
 
 
 @pytest.mark.parametrize("lines, empty", [
-    (["pass"], True), (['"""À écrire."""', "# rien", "pass"], True),
+    (["pass"], True), (['"""To do."""', "# nothing", "pass"], True),
     (["return"], False), (["pass", "X[0] = 1"], False),
 ])
 def test_an_algorithm_to_write_is_empty(lines, empty):
@@ -420,17 +420,17 @@ def test_explain_shows_the_wrong_line():
 
 
 def test_an_error_shows_the_line_of_the_called_algorithm():
-    called = Algorithm("# une ligne de plus\n\n\ndef g(X):\n    X[5] = 1\n")
+    called = Algorithm("# one more line\n\n\ndef g(X):\n    X[5] = 1\n")
     with pytest.raises(PramRuntimeError) as caught:
         Algorithm("def f(X, g):\n    g(X)\n").run([1], called)
-    assert explain(caught.value).startswith("ligne 5 : ")
+    assert explain(caught.value).startswith("line 5: ")
     assert explain(caught.value).endswith("\n    X[5] = 1")
 
 
 def test_explain_accepts_a_line_that_does_not_exist():
     with pytest.raises(PramSyntaxError) as caught:
         Algorithm("")
-    assert explain(caught.value) == "ligne 1 : il n'y a aucun algorithme : def nom(paramètres):"
+    assert explain(caught.value) == "line 1: there is no algorithm: def name(parameters):"
 
 
 def test_an_algorithm_can_be_run_twice():
@@ -440,7 +440,7 @@ def test_an_algorithm_can_be_run_twice():
 
 def test_a_failed_merge_gives_its_line():
     with pytest.raises(PramRuntimeError,
-                       match="^ligne 3 : écritures concurrentes : TypeError") as caught:
+                       match="^line 3: concurrent writes: TypeError") as caught:
         result_of("for i in range(len(X)) in parallel:", "    X[0] = None if i == 1 else i",
                   model=Model.CRCW, writes=MergeWrite(max))
     assert caught.value.line.number == 3

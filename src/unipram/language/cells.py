@@ -1,8 +1,8 @@
-"""Comment des cases sont rangées : une liste Python, ou des tableaux que numba sait lire.
+"""How cells are stored: a Python list, or arrays that numba can read.
 
-Une liste accepte toutes les valeurs, et elle est rapide pour quelques cases. Des tableaux
-typés conviennent aux grandes tailles, si toutes les valeurs sont du même type (``None`` et
-les cases vides sont permis). Passer de l'un à l'autre ne change aucune valeur.
+A list accepts all values, and it is fast for a few cells. Typed arrays suit large
+sizes, if all the values have the same type (``None`` and empty cells are allowed).
+Going from one to the other does not change any value.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ __all__ = ["EMPTY", "IS_EMPTY", "IS_NONE", "IS_VALUE", "AxisCells", "BlankCells"
 
 
 class _Empty:
-    """La valeur d'une case où rien n'a encore été écrit."""
+    """The value of a cell that nothing has been written to."""
 
     def __repr__(self) -> str:
         return "?"
@@ -28,18 +28,18 @@ class _Empty:
 
 EMPTY = _Empty()
 
-#: L'état d'une case typée ; une case vide vaut 0.
+#: The state of a typed cell; an empty cell contains 0.
 IS_EMPTY, IS_VALUE, IS_NONE = 0, 1, 2
 
-#: Au-delà, un nouveau tableau rempli d'une même valeur est typé.
+#: From this size, a new array filled with one value is typed.
 LARGE = 1 << 12
 
 
 @dataclass(frozen=True)
 class Kind:
-    """Un type de valeurs, pour Python et pour numba.
+    """A type of values, for Python and for numba.
 
-    :param cast: le texte d'une conversion vers ce type.
+    :param cast: the text of a conversion to this type.
     """
 
     python: type
@@ -56,22 +56,22 @@ _MIN, _MAX = -(1 << 63), (1 << 63) - 1
 
 
 def kind_of(value: Any) -> Kind | None:
-    """Le type de cette valeur ; ``None`` si un tableau typé ne peut pas la contenir."""
+    """The type of this value; ``None`` if a typed array cannot contain it."""
     kind = KINDS.get(type(value))
     return None if kind is INT and not _MIN <= value <= _MAX else kind
 
 
 def fits(values: range) -> bool:
-    """Les entiers de ce ``range`` tiennent-ils dans un tableau typé ?"""
+    """Do the integers of this ``range`` fit in a typed array?"""
     return all(kind_of(bound) is INT for bound in (values.start, values.stop, values.step))
 
 
 @dataclass(frozen=True)
 class Patch:
-    """De nouvelles valeurs, toutes du même type, pour certaines cases.
+    """New values, all of the same type, for some cells.
 
-    :param chunks: des indices, avec la valeur et l'état de chaque case.
-    :param whole: les valeurs et les états de toutes les cases, si toutes changent.
+    :param chunks: indices, with the value and the state of each cell.
+    :param whole: the values and the states of all the cells, if they all change.
     """
 
     kind: Kind
@@ -80,9 +80,9 @@ class Patch:
 
 
 class Cells(ABC):
-    """Des cases numérotées à partir de 0.
+    """Cells numbered from 0.
 
-    Une modification retourne les cases à utiliser ensuite : ce sont parfois les mêmes.
+    A change returns the cells to use from then on: they are sometimes the same object.
     """
 
     __slots__ = ()
@@ -92,31 +92,31 @@ class Cells(ABC):
 
     @abstractmethod
     def get(self, index: int) -> Any:
-        """La valeur d'une case, ou ``EMPTY``."""
+        """The value of a cell, or ``EMPTY``."""
 
     @abstractmethod
     def put(self, index: int, value: Any) -> Cells:
-        """Modifie une case."""
+        """Change one cell."""
 
     @abstractmethod
     def typed(self) -> TypedCells | None:
-        """Les mêmes cases, typées ; ``None`` si c'est impossible."""
+        """The same cells, typed; ``None`` if this is not possible."""
 
     @property
     def is_full(self) -> bool:
-        """Est-on sûr qu'aucune case n'est vide ?"""
+        """Is it certain that no cell is empty?"""
         return False
 
     @property
     def is_blank(self) -> bool:
-        """Est-on sûr que toutes les cases sont vides ?"""
+        """Is it certain that all the cells are empty?"""
         return False
 
     def to_list(self) -> list[Any]:
         return [self.get(index) for index in range(len(self))]
 
     def patch(self, patch: Patch) -> Cells:
-        """Modifie plusieurs cases."""
+        """Change several cells."""
         if patch.whole is not None:
             return TypedCells(patch.kind, *patch.whole)
         return self._patch(patch)
@@ -131,12 +131,12 @@ class Cells(ABC):
 
 
 class ListCells(Cells):
-    """Une liste Python : accepte toutes les valeurs.
+    """A Python list: accepts all values.
 
-    Après un échec, :meth:`typed` attend autant de modifications qu'il y a de cases avant de
-    réessayer : ses essais ne coûtent donc pas plus cher que les modifications.
+    After a failure, :meth:`typed` waits for as many changes as there are cells before
+    it tries again: its attempts thus cost no more than the changes.
 
-    :param mixed: a-t-on déjà vu plusieurs types ?
+    :param mixed: have several types already been seen?
     """
 
     __slots__ = ("_values", "_wait")
@@ -180,12 +180,12 @@ class ListCells(Cells):
                       for value, state in zip(values, states, strict=True)]
         try:
             return TypedCells(kind, np.array(values, kind.dtype), states)
-        except OverflowError:  # un entier trop grand
+        except OverflowError:  # an integer that is too large
             return None
 
 
 class TypedCells(Cells):
-    """Des valeurs du même type ; ``None`` et les cases vides ont un état à part."""
+    """Values of the same type; ``None`` and empty cells have a separate state."""
 
     __slots__ = ("kind", "states", "values")
 
@@ -221,7 +221,7 @@ class TypedCells(Cells):
 
     @property
     def is_full(self) -> bool:
-        return bool(self.states.all())  # IS_EMPTY vaut 0
+        return bool(self.states.all())  # IS_EMPTY is 0
 
     def typed(self) -> TypedCells | None:
         return self
@@ -236,7 +236,7 @@ class TypedCells(Cells):
 
 
 class BlankCells(Cells):
-    """Des cases toutes vides : leur type sera celui des premières valeurs écrites."""
+    """Cells that are all empty: the first written values will set their type."""
 
     __slots__ = ("_size",)
 
@@ -265,9 +265,9 @@ class BlankCells(Cells):
 
 
 class AxisCells(Cells):
-    """L'indice d'une boucle parallèle pour chaque PE : calculé, donc sans mémoire.
+    """The index of a parallel loop for each PE: computed, so it uses no memory.
 
-    :param period: chaque valeur est répétée pour ``period`` PE à la suite.
+    :param period: each value is repeated for ``period`` consecutive PEs.
     """
 
     __slots__ = ("_size", "period", "values")
@@ -299,7 +299,7 @@ class AxisCells(Cells):
 
 
 def filled(size: int, value: Any) -> Cells:
-    """``size`` cases qui ont toutes cette valeur, ou vides si c'est ``EMPTY``."""
+    """``size`` cells that all have this value, or empty cells if it is ``EMPTY``."""
     if value is EMPTY:
         return BlankCells(size)
     kind = kind_of(value)
@@ -310,7 +310,7 @@ def filled(size: int, value: Any) -> Cells:
 
 
 def from_array(array: np.ndarray) -> Cells:
-    """Une copie des valeurs d'un tableau NumPy, qui deviennent des valeurs Python."""
+    """A copy of the values of a NumPy array, which become Python values."""
     kind = next((kind for kind in KINDS.values() if array.dtype == kind.dtype), None)
     if array.ndim != 1 or array.size < LARGE or kind is None:
         return ListCells(array.tolist())

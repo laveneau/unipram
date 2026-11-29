@@ -1,28 +1,28 @@
-# Site de documentation, publié par GitHub Pages (.github/workflows/pages.yml).
+# The documentation site, published by GitHub Pages (.github/workflows/pages.yml).
 #   python -m pip install -e ".[docs]"
 #   python -m mkdocs serve            # http://127.0.0.1:8000
-#   python -m mkdocs build --strict   # dans site/, comme l'intégration continue
+#   python -m mkdocs build --strict   # in site/, like the CI
 site_name: unipram
-site_description: Écrire un algorithme PRAM, le vérifier pas à pas, et l'exécuter sur une machine idéale, des threads ou un GPU
+site_description: Write a PRAM algorithm, check it step by step, and run it on an ideal machine, threads or a GPU
 site_url: https://laveneau.github.io/unipram/
 repo_url: https://github.com/laveneau/unipram
 repo_name: laveneau/unipram
 edit_uri: ""
 
 nav:
-  - Accueil: index.md
-  - Le langage du cours: langage.md
-  - Écrire un programme Python: programme.md
-  - Vérifier et corriger: verifier.md
-  - Mesurer et observer: observer.md
-  - Threads et GPU: machines.md
-  - Étendre unipram: etendre.md
-  - Référence: reference.md
+  - Home: index.md
+  - The PRAM language: language.md
+  - Write a Python program: program.md
+  - Check and debug: check.md
+  - Measure and observe: observe.md
+  - Threads and GPU: machines.md
+  - Extend unipram: extend.md
+  - Reference: reference.md
 
 theme:
   name: material
-  language: fr
-  font: false  # pas de police téléchargée chez Google
+  language: en
+  font: false  # no font downloaded from Google
   features:
     - navigation.footer
     - navigation.top
@@ -33,21 +33,19 @@ theme:
       scheme: default
       toggle:
         icon: material/weather-night
-        name: Mode sombre
+        name: Dark mode
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
       toggle:
         icon: material/weather-sunny
-        name: Mode clair
+        name: Light mode
 
 extra_css:
   - css/unipram.css
 
 plugins:
-  - search:
-      lang: fr
+  - search
   - mkdocstrings:
-      custom_templates: templates
       handlers:
         python:
           paths: [src]

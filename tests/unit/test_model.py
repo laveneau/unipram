@@ -1,4 +1,4 @@
-"""Les modèles de concurrence."""
+"""The concurrency models."""
 
 import pytest
 

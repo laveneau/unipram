@@ -1,4 +1,4 @@
-"""Les machines réelles disponibles ici (``UNIPRAM_GPU=metal pytest`` en choisit une)."""
+"""The real machines available here (``UNIPRAM_GPU=metal pytest`` selects one)."""
 
 from __future__ import annotations
 
@@ -27,16 +27,16 @@ def _gpu_devices() -> list[str]:
 
 
 MACHINES = {
-    "simulateur": lambda: SimulatedPRAM(Model.CRCW),
-    "un thread": lambda: ThreadedPRAM(1),
-    "quatre threads": lambda: ThreadedPRAM(4),
+    "simulator": lambda: SimulatedPRAM(Model.CRCW),
+    "one thread": lambda: ThreadedPRAM(1),
+    "four threads": lambda: ThreadedPRAM(4),
     **{f"gpu-{name}": (lambda name=name: GpuPRAM(name)) for name in _gpu_devices()},
 }
 
 
 @pytest.fixture(params=MACHINES)
 def machine(request):
-    """Chaque machine, l'une après l'autre : elles sont interchangeables."""
+    """Each machine in turn: they are interchangeable."""
     import warnings
 
     with warnings.catch_warnings():

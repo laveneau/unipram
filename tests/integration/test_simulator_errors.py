@@ -1,4 +1,4 @@
-"""Un pas qui échoue ne modifie pas la mémoire, et les observateurs sont prévenus."""
+"""A step that fails does not change the memory, and the observers are told."""
 
 import numpy as np
 import pytest
@@ -27,7 +27,7 @@ def fail(a, b):
     (last_one_overflows, None, OverflowError, (3,)),
     (write_text, None, ValueError, (0,)),
     (write_next_to_shared_cell, ConsistentWrite(), RuntimeError, (0, 1, 2, 3)),
-    # la somme ne tient pas dans un octet ; aucun PE n'est responsable à lui seul
+    # the sum does not fit in one byte; no single PE caused it
     (write_next_to_shared_cell, MergeWrite(lambda a, b: int(a) + int(b)), OverflowError, ()),
     (write_next_to_shared_cell, MergeWrite(fail), ZeroDivisionError, ()),
 ])

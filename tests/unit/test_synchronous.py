@@ -1,4 +1,4 @@
-"""La réécriture des instructions pour les machines asynchrones."""
+"""How instructions are rewritten for asynchronous machines."""
 
 import inspect
 

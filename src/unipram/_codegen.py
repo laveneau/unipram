@@ -1,4 +1,4 @@
-"""Compilation de code Python produit par programme (noyaux GPU, instructions PRAM)."""
+"""Compile generated Python code (GPU kernels, PRAM instructions)."""
 
 from __future__ import annotations
 
@@ -13,10 +13,10 @@ _counter = itertools.count()
 
 
 def compile_function(source: str, name: str, environment: dict[str, Any]) -> Callable[..., Any]:
-    """Compile ``source`` (une définition de fonction) et rend son code lisible.
+    """Compile ``source`` (a function definition) and keep its code readable.
 
-    Le source est enregistré dans ``linecache`` : ``inspect.getsource`` le
-    retrouve, ce dont unigpu a besoin pour traduire un noyau.
+    The source is stored in ``linecache``, where ``inspect.getsource`` finds it: unigpu
+    needs it to translate a kernel.
     """
     filename = f"<unipram {name} {next(_counter)}>"
     lines = source.splitlines(keepends=True)
