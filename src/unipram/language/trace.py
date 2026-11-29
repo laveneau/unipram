@@ -6,8 +6,8 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from unipram.display import CellTable, shorten, text_of
-from unipram.language.memory import Array, Cell
-from unipram.language.runtime import LanguageObserver, PeNumber, StepReport
+from unipram.language.memory import Cell, PeNumber, Store
+from unipram.language.reports import LanguageObserver, StepReport
 
 __all__ = ["StepPrinter"]
 
@@ -42,10 +42,11 @@ class StepPrinter(LanguageObserver):
         for pe in shorten(processors, self._max_pe):
             self._say("    ..." if pe is None else f"    {self._describe(report, pe)}")
         for array, written in _used_arrays(report).items():
-            before = list(array.values)
+            after = array.cells.to_list()
+            before = list(after)
             for index in written:
                 before[index] = report.changes[Cell(array, index)][0]
-            for line in self._tables.lines(array.name, before, array.values, written):
+            for line in self._tables.lines(array.name, before, after, written):
                 self._say(f"    {line}")
 
     def _describe(self, report: StepReport, pe: PeNumber) -> str:
@@ -68,14 +69,14 @@ def _accesses(verb: str, values: Mapping[Cell, Any]) -> str:
     return verb + listed if listed else ""
 
 
-def _used_arrays(report: StepReport) -> dict[Array, list[int]]:
+def _used_arrays(report: StepReport) -> dict[Store, list[int]]:
     """Les tableaux partagés lus ou écrits, et leurs cases modifiées."""
-    arrays: dict[Array, list[int]] = {}
+    arrays: dict[Store, list[int]] = {}
     for accesses in (*report.reads.values(), *report.writes.values()):
         for cell in accesses:
-            if isinstance(cell.store, Array) and not cell.store.private:
+            if cell.store.in_tables:
                 arrays.setdefault(cell.store, [])
     for cell in report.changes:
         if cell.store in arrays:
-            arrays[cell.store].append(cell.index)
+            arrays[cell.store].append(cell.number)
     return arrays

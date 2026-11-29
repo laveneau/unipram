@@ -70,6 +70,13 @@ LOOP = "def f(X):\n    for i in range(3) IN PARALLEL:\n"
     ("def f(X):\n    for i, j in product(range(2), range(2)):\n        pass", 2,
      "une seule variable"),
     ("def f(X):\n    a = product(1, 2)", 2, "seulement dans une boucle parallèle"),
+    ("def f(X):\n    for i, i in product(range(2), range(2)) in parallel:\n        pass", 2,
+     "son propre nom"),
+    ("def f(X):\n    for i in range(3) IN PARALEL:\n        pass", 2,
+     "« PARALEL » : écrivez IN PARALLEL"),
+    ("def f(X):\n    for i in range(3) in parralel:\n        pass", 2, "écrivez IN PARALLEL"),
+    ("def f(X):\n    return X[0] is X[1]", 2, "seulement avec None"),
+    ("def f(X):\n    return None is not 1", 2, "seulement avec None"),
 ])
 def test_a_wrong_text_is_refused_with_its_line(source, line, message):
     with pytest.raises(PramSyntaxError, match=message) as caught:

@@ -8,6 +8,7 @@ l'écriture en majuscules, ``IN PARALLEL``.
 from __future__ import annotations
 
 import ast
+import difflib
 import io
 import itertools
 import operator
@@ -15,8 +16,9 @@ import tokenize
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, NoReturn, TypeGuard
 
+from unipram.language.cells import EMPTY
 from unipram.language.errors import PramSyntaxError
-from unipram.language.memory import EMPTY, Symbol
+from unipram.language.memory import Symbol
 from unipram.language.nodes import (
     Allocate,
     Assign,
@@ -138,7 +140,10 @@ def _in_french(message: str) -> str:
 
 
 def _lowercase_parallel(source: str) -> str:
-    """Écrit ``IN PARALLEL`` en minuscules, hors des textes et des commentaires."""
+    """Écrit ``IN PARALLEL`` en minuscules, hors des textes et des commentaires.
+
+    :raises _RefusedError: si ``parallel`` est mal écrit.
+    """
     lines = source.splitlines(keepends=True)
     tokens = tokenize.generate_tokens(io.StringIO(source).readline)
     for first, second in itertools.pairwise(tokens):
@@ -148,6 +153,9 @@ def _lowercase_parallel(source: str) -> str:
                 end = token.end[1]
                 line = lines[row - 1]
                 lines[row - 1] = line[:start] + token.string.lower() + line[end:]
+        elif first.string.lower() == "in" and difflib.get_close_matches(
+                second.string.lower(), ["parallel"], cutoff=0.8):
+            raise _RefusedError(first.start[0], f"« {second.string} » : écrivez IN PARALLEL")
     return "".join(lines)
 
 
@@ -218,6 +226,9 @@ class _Expressions(ast.NodeVisitor):
     def visit_Compare(self, node: ast.Compare) -> Expression:
         if any(type(op) not in _BINARY for op in node.ops):
             _refuse(node)
+        if any(isinstance(op, (ast.Is, ast.IsNot)) and not _is_none(right)
+               for op, right in zip(node.ops, node.comparators, strict=True)):
+            _refuse(node, "« is » s'utilise seulement avec None ; pour comparer, écrivez ==")
         values = self.all([node.left, *node.comparators])
         tests = [Binary(_BINARY[type(op)], left, right) for op, (left, right)
                  in zip(node.ops, itertools.pairwise(values), strict=True)]
@@ -326,6 +337,8 @@ class _Statements:
         if not len(names) == len(targets) == len(ranges):
             _refuse(node, "il faut autant de variables que de range : "
                           "for i, j in product(range(n), range(n)) in parallel:")
+        if len(set(names)) < len(names):
+            _refuse(node, "chaque variable de la boucle a son propre nom")
         return Parallel(self._lines[node.lineno], names, [self._range(values) for values in ranges],
                         _Statements(self._lines, parallel=True).block(node.body))
 
@@ -342,6 +355,10 @@ class _Statements:
         if isinstance(node, ast.Subscript):
             return self._expressions.visit_Subscript(node)
         _refuse(node, "on ne peut modifier qu'une variable ou une case : v = ..., T[i] = ...")
+
+
+def _is_none(node: ast.expr) -> bool:
+    return isinstance(node, ast.Constant) and node.value is None
 
 
 def _calls(node: ast.expr, function: str) -> TypeGuard[ast.Call]:

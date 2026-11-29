@@ -96,7 +96,8 @@ prochaine écriture dans la partie séquentielle. Les cases d'un tableau partag�
 elles, sont toujours contrôlées.
 
 `T = array(n)` crée un tableau vide de n cases. `T = array(n, 0)` le remplit
-de 0. Lire une case vide est une erreur. On accède à une case à la fois :
+de 0. Lire une case vide est une erreur ; les résultats l'affichent avec un `?`.
+On accède à une case à la fois :
 `T[i]`, sans indice négatif ni tranche.
 
 ## Ce qui compte comme un pas
@@ -153,6 +154,57 @@ print(Algorithm(erew).run([3, 9, 4, 1], model=Model.EREW).result)
 9
 ```
 
+## Les écritures concurrentes
+
+En CRCW, plusieurs PE peuvent écrire dans la même case pendant le même pas.
+`writes` choisit la valeur qu'elle prend :
+
+- `ArbitraryWrite()` (par défaut) : la valeur d'un des PE ;
+- `ConsistentWrite()` : leur valeur, qui doit être la même pour tous. Sinon, c'est
+  une erreur ;
+- `MergeWrite(op)` : la fusion de leurs valeurs, dans l'ordre des PE.
+
+```python
+from unipram import ArbitraryWrite, ConsistentWrite, MergeWrite
+
+vote = Algorithm("""
+def vote(X):
+    r = 100
+    for i in range(len(X)) IN PARALLEL:
+        r = X[i]
+    return r
+""")
+for writes in [ArbitraryWrite(), MergeWrite(max), MergeWrite(lambda a, b: a + b)]:
+    print(vote.run([5, 1, 9], model=Model.CRCW, writes=writes).result)
+try:
+    vote.run([5, 1, 9], model=Model.CRCW, writes=ConsistentWrite())
+except AccessViolation as violation:
+    print(violation)
+```
+
+```text
+5
+9
+15
+pas 2 (ligne 5), variable r : mode consistant violé, valeurs différentes : 5, 1, 9
+```
+
+**La fusion n'utilise pas l'ancienne valeur de la case** : 100 n'apparaît jamais.
+Avec la fusion `+`, n'écrivez donc pas `r += X[i]`. Chaque PE calculerait
+`100 + X[i]`, et la fusion de 105, 101 et 109 donnerait 315.
+
+En mode arbitraire, un algorithme doit être juste **quel que soit le gagnant**.
+Ici, c'est toujours le PE de plus petit numéro. Pour que le gagnant soit tiré au
+hasard, donnez une graine, par exemple `ArbitraryWrite(seed=1)`. La même graine
+redonne les mêmes tirages. Essayez-en plusieurs.
+
+Dans un terminal, choisissez la politique avec `--writes` (`arbitraire`,
+`consistant`, `+`, `max`...) et la graine avec `--seed` :
+
+```bash
+unipram vote.pram "[5, 1, 9]" --model CRCW --seed 1
+```
+
 ## Suivre chaque pas
 
 `--trace` et `--step` affichent la ligne exécutée, les accès de chaque PE, ses
@@ -204,14 +256,46 @@ propre ligne : `scan(T, op)` ou `total = reduce(T, op)`.
 Il contient aussi :
 
 - les nombres, `True`, `False` et `None` ;
-- les calculs (`+ - * / // % **`, `<< >> & | ^ ~`) et les comparaisons, y compris
-  `is None` ;
+- les calculs (`+ - * / // % **`, `<< >> & | ^ ~`) et les comparaisons ; `is` et
+  `is not` s'utilisent seulement avec `None` ;
 - `and`, `or`, `not` et `a if test else b` ;
 - les affectations `=`, `+=`, `*=`... d'une seule variable ou d'une seule case.
 
 Le reste de Python est refusé avec le numéro de la ligne : listes, `print`,
 `import`, `break`... Les textes ne servent que de commentaires. Quelques messages
 de syntaxe, plus rares, viennent de Python et sont en anglais.
+
+## Les grandes tailles
+
+`unipram` interprète les petits calculs. Pour les grands, il **compile avec
+[numba](https://numba.pydata.org/)** les instructions exécutées par beaucoup de PE.
+Il n'y a rien à régler, et les résultats, les coûts et les contrôles ne changent
+pas. Le code compilé utilise un seul cœur du processeur.
+
+Voici par exemple les temps de deux algorithmes, sur un MacBook Pro M5 Max. Le
+premier essai compile le code et le second le réutilise, dans le même programme.
+Sur une autre machine, les temps seront différents : mesurez les vôtres.
+
+| Algorithme | PE au plus | Premier essai | Second essai | Mémoire |
+|---|---:|---:|---:|---:|
+| maximum avec n² PE (CRCW consistant), n = 1 024 | 2²⁰ | 0,98 s | 0,01 s | 0,1 Go |
+| le même, n = 8 192 | 2²⁶ | 0,88 s | 0,31 s | 0,3 Go |
+| le même, n = 32 768 | 2³⁰ | 5,4 s | 4,3 s | 2,6 Go |
+| SCAN (EREW), n = 2²⁰ | presque 2²⁰ | 0,91 s | 0,17 s | 0,3 Go |
+| le même, n = 2²⁴ | presque 2²⁴ | 4,5 s | 3,3 s | 2,7 Go |
+
+`unipram` interprète aussi les instructions que numba ne peut pas exécuter exactement
+comme Python. C'est beaucoup plus lent. Cela arrive :
+
+- avec un observateur, donc avec `--trace` et `--step` ;
+- avec un tableau privé, ou une opération autre que `min`, `max` ou un simple calcul
+  comme `lambda a, b: a + b` ;
+- si un tableau ou une variable mélange plusieurs types, ou contient autre chose que
+  des entiers sur 64 bits, des réels et des booléens (`None` est permis) ;
+- si un calcul sur des entiers risque de dépasser 64 bits ;
+- si un nom est privé pour certains PE et partagé pour les autres ;
+- en CRCW, avec `ArbitraryWrite(seed=...)`, avec votre propre `WritePolicy`, ou si
+  les numéros des PE sont dans l'ordre décroissant.
 
 ## Et l'écriture en Python ?
 

@@ -2,7 +2,8 @@
 
 from unipram.language.algorithm import Algorithm, Outcome
 from unipram.language.errors import PramRuntimeError, PramSyntaxError, explain
-from unipram.language.runtime import Costs, LanguageObserver, StepReport
+from unipram.language.reports import LanguageObserver, StepReport
+from unipram.language.runtime import Costs
 from unipram.language.trace import StepPrinter
 
 __all__ = ["Algorithm", "Costs", "LanguageObserver", "Outcome", "PramRuntimeError",

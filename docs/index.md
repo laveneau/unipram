@@ -28,7 +28,7 @@ Il faut Python 3.12 ou plus récent.
 python -m pip install unipram
 ```
 
-Cette commande installe seulement `unipram` et NumPy. Elle suffit pour le
+Cette commande installe `unipram`, NumPy et numba. Elle suffit pour le
 simulateur et les threads. Pour un GPU, voir [Threads et GPU](machines.md#gpu).
 
 ## Premier exemple en Python

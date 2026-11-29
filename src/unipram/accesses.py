@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Hashable, Iterable, Mapping
+from collections.abc import Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, Protocol
 
 import numpy as np
 
@@ -13,7 +13,15 @@ from unipram.machine import PramArray
 from unipram.model import AccessViolation, Model
 from unipram.writes import WriteConflict, WritePolicy
 
-__all__ = ["Access", "Cell", "Referee", "SharedView", "StepLog"]
+__all__ = ["Access", "Cell", "Location", "Referee", "SharedView", "StepLog"]
+
+
+class Location(Hashable, Protocol):
+    """Ce que l'arbitre contrôle : une case ou une variable."""
+
+    @property
+    def title(self) -> str:
+        """Son nom dans les messages : « case X[0] »."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,6 +33,10 @@ class Cell:
 
     def __str__(self) -> str:
         return f"{self.array.name}[{self.index}]"
+
+    @property
+    def title(self) -> str:
+        return f"case {self}"
 
 
 class Access(NamedTuple):
@@ -126,7 +138,7 @@ class Referee:
         # une fusion peut dépasser la capacité du type
         return {cell: cell.array.dtype.type(value) for cell, value in values.items()}
 
-    def decide[C: Hashable](self, readers: Mapping[C, Iterable[Any]],
+    def decide[C: Location](self, readers: Mapping[C, Iterable[Any]],
                             written: Mapping[C, Mapping[Any, Any]], where: str) -> dict[C, Any]:
         """La valeur de chaque case écrite, quelle que soit la sorte de case.
 
@@ -141,19 +153,26 @@ class Referee:
             self._check_exclusive(readers, "lue", where)
         return {cell: self._resolve(cell, values, where) for cell, values in written.items()}
 
-    def _check_exclusive(self, users: Mapping[Any, Iterable[Any]], verb: str,
+    def _check_exclusive[C: Location](self, users: Mapping[C, Iterable[Any]], verb: str,
                          where: str) -> None:
         for cell, pes in users.items():
             culprits = sorted(pes)
             if len(culprits) > 1:
-                listed = ", ".join(map(str, culprits[:8])) + (", ..." if culprits[8:] else "")
-                raise AccessViolation(
-                    f"{self.model.name} violé au {where} : la case {cell} "
-                    f"est {verb} par {len(culprits)} PE ({listed})", culprits)
+                raise self.violation(cell, verb, culprits, where, len(culprits))
 
-    def _resolve(self, cell: object, values: Mapping[Any, Any], where: str) -> Any:
+    def violation(self, cell: Location, verb: str, culprits: Sequence[Any], where: str,
+                  count: int) -> AccessViolation:
+        """L'erreur pour une case utilisée par ``count`` PE.
+
+        :param culprits: ces PE, ou seulement les premiers s'il y en a trop.
+        """
+        listed = ", ".join(map(str, culprits[:8])) + (", ..." if count > 8 else "")
+        return AccessViolation(f"{self.model.name} violé au {where} : la {cell.title} "
+                               f"est {verb} par {count} PE ({listed})", culprits)
+
+    def _resolve(self, cell: Location, values: Mapping[Any, Any], where: str) -> Any:
         try:
             return self.writes.resolve([values[pe] for pe in sorted(values)])
         except WriteConflict as conflict:
-            raise AccessViolation(f"{where}, case {cell} : {conflict}",
+            raise AccessViolation(f"{where}, {cell.title} : {conflict}",
                                   values) from conflict

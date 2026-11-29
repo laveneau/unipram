@@ -22,9 +22,9 @@ instruction, et `MachineFactory` celui d'une fonction qui crée une machine.
 
 ::: unipram.language.trace.StepPrinter
 
-::: unipram.language.runtime.LanguageObserver
+::: unipram.language.reports.LanguageObserver
 
-::: unipram.language.runtime.StepReport
+::: unipram.language.reports.StepReport
 
 ## Machines
 

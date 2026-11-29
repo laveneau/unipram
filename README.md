@@ -13,7 +13,7 @@ error messages and the docstrings).
 ## Install
 
 ```bash
-python -m pip install unipram            # everything except the GPU (needs only NumPy)
+python -m pip install unipram            # everything except the GPU (needs NumPy and numba)
 python -m pip install "unipram[metal]"   # with a GPU: metal, cuda, cuda13 or opencl
 ```
 
@@ -39,7 +39,8 @@ unipram scan.pram "[3, 9, 4, 1]" + --model EREW --step   # shows each step, then
 ```
 
 Each assignment and each test is one step, executed by all active processors
-together. In Python, use `Algorithm.read("scan.pram").run(values, operation)`, or
+together. Large runs are compiled with [numba](https://numba.pydata.org), with
+the same checks and results. In Python, use `Algorithm.read("scan.pram").run(values, operation)`, or
 give the text to `Algorithm(...)`.
 
 ## Plain Python

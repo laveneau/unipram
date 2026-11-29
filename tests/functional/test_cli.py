@@ -56,11 +56,24 @@ def test_another_file_can_be_an_argument(scan, tmp_path, capsys):
     assert "résultat : ab\n" in capsys.readouterr().out
 
 
+def test_the_seed_chooses_the_winner(tmp_path, capsys):
+    path = written(tmp_path, "def winner(X):\n    r = 0\n    for i in range(len(X)) "
+                             "IN PARALLEL:\n        r = X[i]\n    return r\n")
+
+    def shown(*options):
+        assert main([path, "[3, 9, 4, 8]", "--model", "CRCW", *options]) == 0
+        return capsys.readouterr().out
+
+    assert shown("--seed", "5") == shown("--seed", "5")
+    assert len({shown("--seed", str(seed)) for seed in range(20)}) > 1
+    assert shown() == shown()  # sans graine, toujours le même PE
+
+
 def test_the_model_and_the_writes_can_be_chosen(tmp_path, capsys):
     path = written(tmp_path, "def f(X):\n    top = 0\n    for i in range(len(X)) IN PARALLEL:\n"
                              "        top = X[i]\n    return top\n")
     assert main([path, "[3, 9, 4]"]) == 1
-    assert capsys.readouterr().out == (f"{path} : EREW violé au pas 2 (ligne 4) : la case top "
+    assert capsys.readouterr().out == (f"{path} : EREW violé au pas 2 (ligne 4) : la variable top "
                                        "est écrite par 3 PE (0, 1, 2)\n    top = X[i]\n")
     assert main([path, "[3, 9, 4]", "--model", "CRCW", "--writes", "max"]) == 0
     assert "résultat : 9\n" in capsys.readouterr().out

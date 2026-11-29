@@ -9,6 +9,7 @@ import argparse
 import ast
 import operator
 from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -27,9 +28,15 @@ _OPERATIONS: dict[str, Callable[[Any, Any], Any]] = {
     "&": operator.and_, "|": operator.or_, "^": operator.xor,
 }
 
-_WRITES: dict[str, WritePolicy] = {
-    "arbitraire": ArbitraryWrite(), "consistant": ConsistentWrite(),
-    **{name: MergeWrite(function) for name, function in _OPERATIONS.items()},
+
+def _merge(function: Callable[[Any, Any], Any], seed: int | None) -> WritePolicy:
+    return MergeWrite(function)
+
+
+#: pour chaque politique d'écriture, ce qui la crée à partir de ``--seed``
+_WRITES: dict[str, Callable[[int | None], WritePolicy]] = {
+    "arbitraire": ArbitraryWrite, "consistant": lambda seed: ConsistentWrite(),
+    **{name: partial(_merge, function) for name, function in _OPERATIONS.items()},
 }
 
 
@@ -40,7 +47,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     try:
         outcome = Algorithm.read(options.algorithm).run(
             *options.arguments, model=_MODELS[options.model],
-            writes=_WRITES[options.writes], observers=_observers(options),
+            writes=_WRITES[options.writes](options.seed), observers=_observers(options),
             max_steps=options.max_steps)
     except (OSError, UnicodeDecodeError, TypeError) as error:  # fichier, nombre d'arguments
         parser.error(str(error))
@@ -65,6 +72,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--model", choices=_MODELS, default="EREW", help="EREW par défaut")
     parser.add_argument("--writes", choices=_WRITES, default="arbitraire",
                         help="la valeur d'une case écrite par plusieurs PE (CRCW)")
+    parser.add_argument("--seed", type=int, metavar="N",
+                        help="écriture arbitraire : tire au hasard le PE qui gagne "
+                             "(la même graine donne les mêmes tirages)")
     parser.add_argument("--trace", action="store_true", help="affiche chaque pas")
     parser.add_argument("--step", action="store_true",
                         help="affiche chaque pas, avec une pause après chacun")

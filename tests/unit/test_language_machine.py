@@ -8,6 +8,7 @@ from unipram import (
     Algorithm,
     ConsistentWrite,
     LanguageObserver,
+    MergeWrite,
     Model,
     PramRuntimeError,
     PramSyntaxError,
@@ -138,7 +139,7 @@ def test_what_is_created_in_a_parallel_loop_is_private():
 
 
 def test_what_is_created_in_the_sequential_part_is_shared():
-    with pytest.raises(AccessViolation, match=r"pas 2 \(ligne 4\) : la case total est écrite "
+    with pytest.raises(AccessViolation, match=r"pas 2 \(ligne 4\) : la variable total est écrite "
                                               r"par 3 PE \(0, 1, 2\)"):
         result_of("total = 0", "for i in range(len(X)) in parallel:", "    total = X[i]")
 
@@ -149,7 +150,7 @@ def test_all_pes_can_read_what_the_sequential_part_wrote():
 
 
 def test_reading_what_a_pe_wrote_is_checked():
-    with pytest.raises(AccessViolation, match="la case v est lue par 3 PE"):
+    with pytest.raises(AccessViolation, match="la variable v est lue par 3 PE"):
         result_of(*SPREAD)
     assert result_of(*SPREAD, model=Model.CREW).arrays["X"] == [5, 5, 5]
 
@@ -206,7 +207,8 @@ def test_bounds_can_read_the_shared_memory_in_the_sequential_part():
 # ---- erreurs ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("line, message", [
-    ("X[0] = Y[0]", "Y n'a pas encore de valeur"),
+    ("X[0] = Y", "Y n'a pas encore de valeur"),
+    ("X[0] = Y[0]", r"le tableau Y n'existe pas. Pour le créer : Y = array\(taille\)"),
     ("X[0] = X", "X est un tableau, pas une valeur"),
     ("X = 3", "X est un tableau : il manque un indice"),
     ("if X == X: pass", "X est un tableau, pas une valeur"),
@@ -434,3 +436,11 @@ def test_explain_accepts_a_line_that_does_not_exist():
 def test_an_algorithm_can_be_run_twice():
     algorithm = body("t = 1", "X[0] += t", "return t")
     assert [algorithm.run([1]).arrays["X"], algorithm.run([5]).arrays["X"]] == [[2], [6]]
+
+
+def test_a_failed_merge_gives_its_line():
+    with pytest.raises(PramRuntimeError,
+                       match="^ligne 3 : écritures concurrentes : TypeError") as caught:
+        result_of("for i in range(len(X)) in parallel:", "    X[0] = None if i == 1 else i",
+                  model=Model.CRCW, writes=MergeWrite(max))
+    assert caught.value.line.number == 3
