@@ -15,6 +15,7 @@ from typing import Any
 from unipram.language.errors import PramRuntimeError
 from unipram.language.memory import Array, Cell, Names, Symbol, Variable, symbol
 from unipram.language.runtime import Machine, Scope, Team
+from unipram.source import SourceLine
 
 __all__ = ["Allocate", "Assign", "Binary", "Block", "Call", "Choice", "Constant", "Element",
            "Expression", "Function", "If", "Interval", "Launch", "Lazy", "Length", "Name",
@@ -167,7 +168,7 @@ class Interval(Expression):
 
 @dataclass(frozen=True)
 class Statement(ABC):
-    line: int
+    line: SourceLine
 
     @property
     def is_empty(self) -> bool:

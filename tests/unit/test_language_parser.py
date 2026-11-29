@@ -21,6 +21,8 @@ LOOP = "def f(X):\n    for i in range(3) IN PARALLEL:\n"
     ("def f(X):\n        a = 1\n    b = 2", 3, "alignée avec aucun bloc"),
     ("def f(X):\n    a = 1\n        b = 2", 3, "trop décalée"),
     ("def f(X):\n    if X[0] = 1:\n        pass", 2, "s'écrit avec =="),
+    ("def f(X):\n    X[0) = 1", 2, "mal fermé"),
+    ("def f(X):\n    X[0]) = 1", 2, "en trop"),
     ("def f(X):\n    X[0] ≤ 1", 2, "invalid character"),
     (LOOP + "    X[i] = 0", 3, "décaler ce bloc"),
     ("def f(X):\n    for i in range(3) IN PARALLEL\n        X[i] = 0", 2, "il manque « : »"),
@@ -72,7 +74,7 @@ LOOP = "def f(X):\n    for i in range(3) IN PARALLEL:\n"
 def test_a_wrong_text_is_refused_with_its_line(source, line, message):
     with pytest.raises(PramSyntaxError, match=message) as caught:
         Algorithm(source)
-    assert caught.value.line == line
+    assert caught.value.line.number == line
     assert str(caught.value).startswith(f"ligne {line} : ")
 
 

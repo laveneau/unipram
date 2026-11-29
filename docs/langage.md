@@ -168,7 +168,7 @@ def double_odd(X):
         if X[i] % 2 == 1:
             X[i] *= 2
 """)
-double.run([3, 4, 5], observers=[StepPrinter(double.source)])
+double.run([3, 4, 5], observers=[StepPrinter()])
 ```
 
 ```text

@@ -37,18 +37,15 @@ def main(arguments: Sequence[str] | None = None) -> int:
     """Exécute la commande ; retourne 0 si tout va bien, 1 si l'algorithme a une erreur."""
     parser = _parser()
     options = parser.parse_args(arguments)
-    source = ""
     try:
-        source = options.algorithm.read_text(encoding="utf-8")
-        algorithm = Algorithm(source)
-        outcome = algorithm.run(*options.arguments, model=_MODELS[options.model],
-                                writes=_WRITES[options.writes],
-                                observers=_observers(algorithm, options),
-                                max_steps=options.max_steps)
+        outcome = Algorithm.read(options.algorithm).run(
+            *options.arguments, model=_MODELS[options.model],
+            writes=_WRITES[options.writes], observers=_observers(options),
+            max_steps=options.max_steps)
     except (OSError, UnicodeDecodeError, TypeError) as error:  # fichier, nombre d'arguments
         parser.error(str(error))
     except (PramSyntaxError, PramRuntimeError, AccessViolation) as error:
-        print(f"{options.algorithm} : {explain(error, source)}")
+        print(f"{options.algorithm} : {explain(error)}")
         return 1
     for name, values in outcome.arrays.items():
         print(f"{name} = {values}")
@@ -91,7 +88,7 @@ def _argument(text: str) -> Any:
             f"{text} n'est ni une valeur, ni une opération, ni un fichier .pram") from error
 
 
-def _observers(algorithm: Algorithm, options: argparse.Namespace) -> list[LanguageObserver]:
+def _observers(options: argparse.Namespace) -> list[LanguageObserver]:
     if options.step:
-        return [StepPrinter(algorithm.source, pause=wait_for_enter)]
-    return [StepPrinter(algorithm.source)] if options.trace else []
+        return [StepPrinter(pause=wait_for_enter)]
+    return [StepPrinter()] if options.trace else []

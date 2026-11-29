@@ -6,6 +6,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
+from unipram.source import SourceLine
+
 __all__ = ["AccessViolation", "Model"]
 
 
@@ -47,7 +49,7 @@ class AccessViolation(RuntimeError):
     """
 
     #: dans le langage du cours, la ligne fautive
-    line: int | None = None
+    line: SourceLine | None = None
 
     def __init__(self, message: str, culprits: Iterable[Any] = ()) -> None:
         super().__init__(message)

@@ -10,6 +10,7 @@ from unipram import (
     LanguageObserver,
     Model,
     PramRuntimeError,
+    PramSyntaxError,
     explain,
 )
 
@@ -231,7 +232,7 @@ def test_bounds_can_read_the_shared_memory_in_the_sequential_part():
 def test_a_wrong_instruction_is_refused_with_its_line(line, message):
     with pytest.raises(PramRuntimeError, match=f"^ligne 2 : {message}") as caught:
         result_of(line)
-    assert caught.value.line == 2
+    assert caught.value.line.number == 2
 
 
 def test_an_error_names_the_pe():
@@ -265,7 +266,7 @@ def test_nothing_is_written_when_a_step_fails():
 
     class Watcher(LanguageObserver):
         def step_failed(self, report, culprits):
-            seen.append((report.number, report.line, culprits, report.changes))
+            seen.append((report.number, report.line.number, culprits, report.changes))
 
     with pytest.raises(AccessViolation):
         result_of("for i in range(2) in parallel:", "    X[i // 2] = 9", observers=[Watcher()])
@@ -412,9 +413,22 @@ def test_explain_shows_the_wrong_line():
     source = "def f(X):\n    for i in range(2) in parallel:\n        X[0] = i\n"
     with pytest.raises(AccessViolation) as caught:
         Algorithm(source).run([1])
-    assert explain(caught.value, source).endswith(" (0, 1)\n    X[0] = i")
-    assert "\n" not in explain(caught.value, "")
-    assert explain(AccessViolation("violation"), source) == "violation"
+    assert explain(caught.value).endswith(" (0, 1)\n    X[0] = i")
+    assert explain(AccessViolation("violation")) == "violation"
+
+
+def test_an_error_shows_the_line_of_the_called_algorithm():
+    called = Algorithm("# une ligne de plus\n\n\ndef g(X):\n    X[5] = 1\n")
+    with pytest.raises(PramRuntimeError) as caught:
+        Algorithm("def f(X, g):\n    g(X)\n").run([1], called)
+    assert explain(caught.value).startswith("ligne 5 : ")
+    assert explain(caught.value).endswith("\n    X[5] = 1")
+
+
+def test_explain_accepts_a_line_that_does_not_exist():
+    with pytest.raises(PramSyntaxError) as caught:
+        Algorithm("")
+    assert explain(caught.value) == "ligne 1 : il n'y a aucun algorithme : def nom(paramètres):"
 
 
 def test_an_algorithm_can_be_run_twice():

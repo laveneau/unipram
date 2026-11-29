@@ -16,6 +16,7 @@ from unipram.accesses import Referee
 from unipram.language.errors import PramRuntimeError
 from unipram.language.memory import EMPTY, Cell, Names, Symbol, Variable
 from unipram.model import AccessViolation
+from unipram.source import SourceLine
 
 __all__ = ["Costs", "LanguageObserver", "Machine", "PeNumber", "Processor", "Scope",
            "StepReport", "Team"]
@@ -80,7 +81,7 @@ class StepReport:
     """
 
     number: int
-    line: int
+    line: SourceLine
     processors: tuple[PeNumber, ...]
     #: vrai dans une boucle parallèle
     parallel: bool
@@ -217,7 +218,7 @@ class Machine:
         self._max_steps = max_steps
         self._depth = 0
 
-    def step(self, line: int, team: Team, action: Callable[[Scope], None]) -> StepReport:
+    def step(self, line: SourceLine, team: Team, action: Callable[[Scope], None]) -> StepReport:
         """Un pas : chaque PE de ``team`` exécute ``action``.
 
         :raises AccessViolation: si le pas ne respecte pas le modèle.
@@ -233,13 +234,14 @@ class Machine:
         self._commit(report)
         return report
 
-    def test(self, line: int, team: Team, condition: Callable[[Scope], Any]) -> tuple[Team, Team]:
+    def test(self, line: SourceLine, team: Team,
+             condition: Callable[[Scope], Any]) -> tuple[Team, Team]:
         """Un pas qui fait un test : les PE qui répondent oui, et les autres."""
         answers = self.step(line, team, lambda scope: scope.answer(condition(scope))).answers
         return (team.only(pe for pe in team.processors if answers[pe.number]),
                 team.only(pe for pe in team.processors if not answers[pe.number]))
 
-    def evaluate(self, line: int, team: Team,
+    def evaluate(self, line: SourceLine, team: Team,
                  expression: Callable[[Scope], Any]) -> list[tuple[Processor, Any]]:
         """La valeur d'une expression pour chaque PE, sans compter de pas.
 
@@ -257,13 +259,14 @@ class Machine:
                                              "dans une variable privée")
         return values
 
-    def evaluate_once(self, line: int, team: Team, expression: Callable[[Scope], Any]) -> Any:
+    def evaluate_once(self, line: SourceLine, team: Team,
+                      expression: Callable[[Scope], Any]) -> Any:
         """La valeur d'une expression de la partie séquentielle, sans compter de pas."""
         ((_, value),) = self.evaluate(line, team, expression)
         return value
 
     @contextmanager
-    def call(self, line: int, name: str) -> Iterator[None]:
+    def call(self, line: SourceLine, name: str) -> Iterator[None]:
         """Encadre l'appel d'une procédure ; refuse trop d'appels imbriqués."""
         if self._depth == MAX_DEPTH:
             raise PramRuntimeError(line, f"{name} s'appelle sans fin ({MAX_DEPTH} appels "
@@ -274,7 +277,7 @@ class Machine:
         finally:
             self._depth -= 1
 
-    def _report(self, line: int, team: Team) -> StepReport:
+    def _report(self, line: SourceLine, team: Team) -> StepReport:
         return StepReport(self.costs.steps + 1, line,
                           tuple(processor.number for processor in team.processors),
                           team.parallel)
@@ -289,7 +292,7 @@ class Machine:
             raise PramRuntimeError(report.line, f"{who}{_explain(error)}") from error
 
     def _commit(self, report: StepReport) -> None:
-        where = f"pas {report.number} (ligne {report.line})"
+        where = f"pas {report.number} ({report.line})"
         try:
             values = self._referee.decide(report.readers(), report.written(), where)
         except AccessViolation as violation:

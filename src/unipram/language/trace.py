@@ -15,15 +15,13 @@ __all__ = ["StepPrinter"]
 class StepPrinter(LanguageObserver):
     """Affiche chaque pas : la ligne exécutée, les accès des PE et les tableaux partagés.
 
-    :param source: le texte de l'algorithme.
     :param say: affiche une ligne.
     :param pause: appelée après chaque pas réussi ; ``False`` : plus de pause.
     """
 
-    def __init__(self, source: str, say: Callable[[str], None] = print,
+    def __init__(self, say: Callable[[str], None] = print,
                  pause: Callable[[], bool] = lambda: False,
                  max_cells: int = 16, max_pe: int = 8) -> None:
-        self._lines = source.splitlines()
         self._say = say
         self._pause = pause
         self._pausing = True
@@ -39,8 +37,8 @@ class StepPrinter(LanguageObserver):
 
     def _show(self, report: StepReport, processors: Sequence[PeNumber], note: str) -> None:
         who = f"{len(report.processors)} PE" if report.parallel else "séquentiel"
-        self._say(f"pas {report.number}, ligne {report.line}, {who} : "
-                  f"{self._lines[report.line - 1].strip()}{note}")
+        self._say(f"pas {report.number}, {report.line}, {who} : "
+                  f"{report.line.text}{note}")
         for pe in shorten(processors, self._max_pe):
             self._say("    ..." if pe is None else f"    {self._describe(report, pe)}")
         for array, written in _used_arrays(report).items():

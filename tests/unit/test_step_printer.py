@@ -9,7 +9,7 @@ def shown(source, *arguments, **options):
     """Les lignes affichées, et l'erreur s'il y en a une."""
     lines = []
     algorithm = Algorithm(source)
-    printer = StepPrinter(algorithm.source, lines.append, **options)
+    printer = StepPrinter(lines.append, **options)
     try:
         algorithm.run(*arguments, observers=[printer])
     except (AccessViolation, PramRuntimeError) as error:
@@ -70,6 +70,14 @@ def test_an_error_shows_the_pe_and_what_it_read():
         "X    |  3   1",
         "ligne 4 : PE 1 : X[2] est hors du tableau (taille 2)",
     ]
+
+
+def test_a_step_shows_the_line_of_the_called_algorithm():
+    called = Algorithm("# une ligne de plus\n\n\ndef g(X):\n    X[0] = 1\n")
+    lines = []
+    Algorithm("def f(X, g):\n    g(X)\n").run([0], called,
+                                             observers=[StepPrinter(lines.append)])
+    assert lines[0] == "pas 1, ligne 5, séquentiel : X[0] = 1"
 
 
 def test_an_error_before_a_step_is_shown_too():
