@@ -9,8 +9,6 @@ Pour garder la sémantique de la PRAM, chaque tableau écrit pendant le pas est
 doublé : on lit dans une copie faite au début du pas (``old_X``), on écrit dans
 le tableau lui-même (``X``). Le code de l'instruction est réécrit en ce sens :
 
-.. code-block:: python
-
     def step(pe, stride, m):                  def step(pe, stride, m, old_m):
         if pe + stride < m.size:       ==>        if pe + stride < m.size:
             m[pe] = max(m[pe], m[pe+stride])          m[pe] = max(old_m[pe], old_m[pe+stride])
@@ -22,30 +20,26 @@ en CUDA ; ici elle est faite une fois pour toutes.
 from __future__ import annotations
 
 import ast
-import inspect
-import textwrap
+import copy
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 from unipram._codegen import compile_function
+from unipram.instruction import Instruction, parse
 from unipram.machine import PramArray
 
-__all__ = ["SynchronousStep", "compile_function", "rewrite"]
-
-_OLD = "old_"
+__all__ = ["StepCache", "SynchronousStep", "rewrite"]
 
 
 @dataclass(frozen=True)
 class SynchronousStep:
     """Une instruction PRAM réécrite pour une machine asynchrone."""
 
-    #: nom de l'instruction d'origine
-    name: str
-    #: paramètres d'origine (le premier est le numéro de PE)
-    parameters: tuple[str, ...]
-    #: paramètres écrits pendant le pas (des tableaux), dans l'ordre d'origine
-    written: tuple[str, ...]
+    #: l'instruction d'origine
+    instruction: Instruction
+    #: le nom de la copie (``old_X``) de chaque tableau écrit, dans l'ordre d'origine
+    copies: tuple[str, ...]
     #: la fonction réécrite ``f(pe, ..., X, ..., old_X, ...)``, exécutable en Python
     function: Callable[..., Any]
     #: arbre syntaxique du corps réécrit (pour produire un noyau GPU)
@@ -53,31 +47,20 @@ class SynchronousStep:
     #: environnement (variables globales et de fermeture) de l'instruction
     environment: dict[str, Any]
 
-    @property
-    def written_positions(self) -> tuple[int, ...]:
-        """Positions (dans les arguments, sans le PE) des tableaux écrits."""
-        return tuple(self.parameters.index(name) - 1 for name in self.written)
-
     def written_arrays(self, arguments: tuple[Any, ...]) -> list[PramArray]:
         """Les tableaux écrits, parmi les arguments (sans le PE)."""
-        arrays = []
-        for position in self.written_positions:
-            array = arguments[position]
-            if not isinstance(array, PramArray):
-                raise TypeError(f"l'argument {position + 1} est écrit : "
-                                "ce doit être un tableau partagé")
-            arrays.append(array)
-        return arrays
+        return [arguments[position] for position in self.instruction.written_positions]
 
     @property
     def rewritten_parameters(self) -> tuple[str, ...]:
-        return self.parameters + tuple(_OLD + name for name in self.written)
+        return self.instruction.parameters + self.copies
 
     def kernel_source(self, kernel_name: str, gpu_name: str, size_name: str) -> str:
         """Code source d'un noyau : un thread par PE, ``pe = grid(1)``."""
-        pe = self.parameters[0]
+        pe = self.instruction.parameters[0]
         guarded = ast.If(
-            test=ast.Compare(ast.Name(pe, ast.Load()), [ast.Lt()], [ast.Name(size_name, ast.Load())]),
+            test=ast.Compare(ast.Name(pe, ast.Load()), [ast.Lt()],
+                             [ast.Name(size_name, ast.Load())]),
             body=list(self.body),
             orelse=[],
         )
@@ -104,109 +87,99 @@ class SynchronousStep:
 def rewrite(step: Callable[..., Any]) -> SynchronousStep:
     """Réécrit ``step(pe, ...)`` pour qu'il lise l'état du début du pas.
 
-    :raises TypeError: si l'instruction n'est pas une fonction simple (paramètres
-        positionnels sans valeur par défaut, pas de fonction imbriquée...).
+    :raises TypeError: si ``step`` n'est pas une instruction (voir
+        ``unipram.instruction.parse``).
     """
-    tree = _parse(step)
-    parameters = tuple(a.arg for a in tree.args.args)
-    if not parameters:
-        raise TypeError(f"{step.__name__}() doit recevoir le numéro de PE en premier paramètre")
-    written = _written_arrays(tree, parameters)
-    body = [_Rewriter(set(written)).visit(statement) for statement in tree.body]
-    body = [ast.fix_missing_locations(statement) for statement in body]
-
-    environment = dict(step.__globals__)
-    if step.__closure__:
-        for name, cell in zip(step.__code__.co_freevars, step.__closure__):
-            environment[name] = cell.cell_contents
-
+    instruction = parse(step)
+    tree, parameters = instruction.tree, instruction.parameters
+    used = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)} | {*parameters}
+    copies = {name: _unused(f"old_{name}", used) for name in instruction.written}
+    body = [ast.fix_missing_locations(_Rewriter(copies).visit(statement))
+            for statement in tree.body]
     rewritten = ast.FunctionDef(
-        name=step.__name__,
+        name=tree.name,
         args=ast.arguments(
             posonlyargs=[],
-            args=[ast.arg(p) for p in parameters + tuple(_OLD + w for w in written)],
+            args=[ast.arg(name) for name in (*parameters, *copies.values())],
             kwonlyargs=[], kw_defaults=[], defaults=[],
         ),
         body=body, decorator_list=[], returns=None, type_params=[],
     )
+    environment = {**step.__globals__, **_captured(step)}
     function = compile_function(ast.unparse(ast.fix_missing_locations(rewritten)) + "\n",
-                                step.__name__, environment)
-    return SynchronousStep(step.__name__, parameters, written, function, tuple(body), environment)
+                                tree.name, environment)
+    return SynchronousStep(instruction, tuple(copies.values()), function, tuple(body),
+                           environment)
 
 
-def _parse(step: Callable[..., Any]) -> ast.FunctionDef:
-    try:
-        source = textwrap.dedent(inspect.getsource(step))
-    except (OSError, TypeError) as error:
-        raise TypeError(f"code source de {step!r} introuvable : une instruction PRAM "
-                        "doit être une fonction définie avec def dans un fichier") from error
-    functions = [n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef)]
-    if not functions:
-        raise TypeError(f"{step!r} n'est pas une fonction définie avec def")
-    tree = functions[0]
-    arguments = tree.args
-    if (arguments.vararg or arguments.kwarg or arguments.kwonlyargs
-            or arguments.defaults or arguments.posonlyargs):
-        raise TypeError(f"{tree.name}() : seuls des paramètres positionnels simples sont permis")
-    for node in ast.walk(tree):
-        if node is not tree and isinstance(node, (ast.FunctionDef, ast.Lambda, ast.ClassDef)):
-            raise TypeError(f"{tree.name}() : pas de fonction ni de classe imbriquée")
-    return tree
+def _unused(name: str, used: set[str]) -> str:
+    """``name``, suivi d'autant de « _ » que nécessaire pour ne pas être dans ``used``."""
+    while name in used:
+        name += "_"
+    used.add(name)
+    return name
 
 
-def _written_arrays(tree: ast.FunctionDef, parameters: tuple[str, ...]) -> tuple[str, ...]:
-    written: set[str] = set()
-    for node in ast.walk(tree):
-        targets: list[ast.expr] = []
-        if isinstance(node, ast.Assign):
-            targets = node.targets
-        elif isinstance(node, (ast.AugAssign, ast.AnnAssign)):
-            targets = [node.target]
-        for target in targets:
-            for sub in ast.walk(target):
-                if isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Store) \
-                        and sub.id in parameters:
-                    raise TypeError(f"{tree.name}() : le paramètre {sub.id} est réaffecté ; "
-                                    "utilisez une variable locale")
-                if isinstance(sub, ast.Subscript) and isinstance(sub.value, ast.Name) \
-                        and isinstance(sub.ctx, ast.Store):
-                    if sub.value.id not in parameters:
-                        raise TypeError(f"{tree.name}() : {sub.value.id} est écrit ; ce doit "
-                                        "être un paramètre de l'instruction")
-                    written.add(sub.value.id)
-    if parameters[0] in written:
-        raise TypeError(f"{tree.name}() : le premier paramètre est le numéro de PE")
-    return tuple(p for p in parameters if p in written)
+def _captured(step: Callable[..., Any]) -> dict[str, Any]:
+    """La valeur actuelle des variables extérieures que l'instruction utilise."""
+    code, variables = step.__code__, step.__globals__
+    captured = {name: variables[name] for name in code.co_names if name in variables}
+    for name, cell in zip(code.co_freevars, step.__closure__ or (), strict=True):
+        captured[name] = cell.cell_contents
+    return captured
+
+
+class StepCache[Built]:
+    """Ce que ``build`` construit pour chaque instruction, une seule fois.
+
+    Le code réécrit contient la valeur des variables extérieures que l'instruction
+    utilise. Si l'une d'elles a changé depuis, il est donc reconstruit.
+    """
+
+    def __init__(self, build: Callable[[SynchronousStep], Built]) -> None:
+        self._build = build
+        self._built: dict[Callable[..., Any], tuple[dict[str, Any], Built]] = {}
+
+    def get(self, step: Callable[..., Any]) -> Built:
+        captured = _captured(step)
+        if step in self._built:
+            previous, built = self._built[step]
+            if captured.keys() == previous.keys() and all(
+                    captured[name] is previous[name] for name in captured):
+                return built
+        built = self._build(rewrite(step))
+        self._built[step] = captured, built
+        return built
 
 
 class _Rewriter(ast.NodeTransformer):
     """Lit les tableaux écrits dans leur copie du début de pas (``old_X``)."""
 
-    def __init__(self, written: set[str]) -> None:
-        self.written = written
+    def __init__(self, copies: dict[str, str]) -> None:
+        self._copies = copies
 
-    def _old(self, node: ast.Subscript) -> ast.Subscript:
-        assert isinstance(node.value, ast.Name)
+    def _old(self, array: str, index: ast.expr, node: ast.AST) -> ast.Subscript:
         return ast.copy_location(
-            ast.Subscript(ast.Name(_OLD + node.value.id, ast.Load()),
-                          self.visit(node.slice), ast.Load()),
+            ast.Subscript(ast.Name(self._copies[array], ast.Load()),
+                          self.visit(index), ast.Load()),
             node,
         )
 
     def visit_Subscript(self, node: ast.Subscript) -> ast.AST:
         if (isinstance(node.ctx, ast.Load) and isinstance(node.value, ast.Name)
-                and node.value.id in self.written):
-            return self._old(node)
-        node.slice = self.visit(node.slice)
-        return node
+                and node.value.id in self._copies):
+            return self._old(node.value.id, node.slice, node)
+        return self.generic_visit(node)
 
     def visit_AugAssign(self, node: ast.AugAssign) -> ast.AST:
         # X[i] += v  devient  X[i] = old_X[i] + v
         target = node.target
         if (isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name)
-                and target.value.id in self.written):
-            load = ast.Subscript(ast.Name(target.value.id, ast.Load()), target.slice, ast.Load())
-            value = ast.BinOp(self._old(load), node.op, self.visit(node.value))
+                and target.value.id in self._copies):
+            # l'indice est utilisé deux fois : chaque visite doit avoir son propre arbre
+            index = copy.deepcopy(target.slice)
+            value = ast.BinOp(self._old(target.value.id, index, node), node.op,
+                              self.visit(node.value))
             store = ast.Subscript(ast.Name(target.value.id, ast.Load()),
                                   self.visit(target.slice), ast.Store())
             return ast.copy_location(ast.Assign([store], value), node)

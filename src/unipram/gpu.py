@@ -14,12 +14,20 @@ import types
 from collections.abc import Callable
 from functools import cache
 from typing import Any
+from weakref import WeakKeyDictionary
 
 import numpy as np
-import unigpu as gpu
 
+from unipram._codegen import compile_function
 from unipram.machine import PRAM, PramArray, Step
-from unipram.synchronous import SynchronousStep, compile_function, rewrite
+from unipram.synchronous import StepCache, SynchronousStep
+
+try:
+    import unigpu as gpu
+except ModuleNotFoundError as error:
+    raise ImportError('GpuPRAM utilise le paquet unigpu : python -m pip install "unipram[gpu]" '
+                      "(metal, cuda, cuda13 ou opencl à la place de gpu, selon votre GPU)"
+                      ) from error
 
 __all__ = ["GpuPRAM"]
 
@@ -45,8 +53,19 @@ def _device_environment(environment: dict[str, Any], body: tuple[ast.stmt, ...])
     return environment
 
 
+def _build_kernel(synchronous: SynchronousStep) -> tuple[Any, SynchronousStep]:
+    """Le noyau unigpu d'une instruction, et l'instruction réécrite."""
+    name = f"pram_{synchronous.instruction.name}"
+    source = synchronous.kernel_source(name, _GPU, _SIZE)
+    environment = _device_environment(synchronous.environment, synchronous.body)
+    environment[_GPU] = gpu
+    return gpu.jit(compile_function(source, name, environment)), synchronous
+
+
 class GpuPRAM(PRAM):
     """PRAM dont chaque PE est un thread GPU.
+
+    La machine garde son périphérique, même si un autre est sélectionné ensuite.
 
     :param device: périphérique unigpu (``"metal"``, ``"opencl"``, ``"cuda"``,
         ``"sim"``...) ; par défaut, celui qui est sélectionné.
@@ -57,34 +76,24 @@ class GpuPRAM(PRAM):
         super().__init__()
         self.device = gpu.select_device(device) if device is not None else gpu.get_current_device()
         self.block_size = block_size
-        self._kernels: dict[Step, tuple[Any, SynchronousStep]] = {}
-        self._old: dict[PramArray, Any] = {}
+        self._kernels = StepCache(_build_kernel)
+        self._old: WeakKeyDictionary[PramArray, Any] = WeakKeyDictionary()
 
     def _allocate(self, array: PramArray, data: np.ndarray) -> None:
-        array.storage = gpu.to_device(data)
+        with gpu.device_scope(self.device):
+            array.storage = gpu.to_device(data)
 
     def _read(self, array: PramArray) -> np.ndarray:
-        return np.asarray(array.storage.copy_to_host())
-
-    def kernel(self, step: Step) -> tuple[Any, SynchronousStep]:
-        """Le noyau unigpu de l'instruction, et l'instruction réécrite."""
-        cached = self._kernels.get(step)
-        if cached is None:
-            synchronous = rewrite(step)
-            name = f"pram_{synchronous.name}"
-            source = synchronous.kernel_source(name, _GPU, _SIZE)
-            environment = _device_environment(synchronous.environment, synchronous.body)
-            environment[_GPU] = gpu
-            kernel = gpu.jit(compile_function(source, name, environment))
-            cached = self._kernels[step] = (kernel, synchronous)
-        return cached
+        with gpu.device_scope(self.device):
+            return np.asarray(array.storage.copy_to_host())
 
     def _execute(self, nb_pe: int, step: Step, arguments: tuple[Any, ...]) -> None:
-        kernel, synchronous = self.kernel(step)
+        kernel, synchronous = self._kernels.get(step)
         values = tuple(self._device_value(a) for a in arguments)
-        olds = tuple(self._snapshot(array) for array in synchronous.written_arrays(arguments))
         nb_blocks = (nb_pe + self.block_size - 1) // self.block_size
-        kernel[nb_blocks, self.block_size](np.int32(nb_pe), *values, *olds)
+        with gpu.device_scope(self.device):
+            olds = tuple(self._snapshot(array) for array in synchronous.written_arrays(arguments))
+            kernel[nb_blocks, self.block_size](np.int32(nb_pe), *values, *olds)
 
     @staticmethod
     def _device_value(argument: Any) -> Any:

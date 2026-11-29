@@ -2,13 +2,13 @@
 
 Un pas de ``n`` PE est découpé en ``p`` blocs contigus de PE, un par thread ; la
 fin du pas est une barrière (on attend tous les threads). Les tableaux écrits
-pendant le pas sont doublés (voir :mod:`unipram.synchronous`) pour que toutes
+pendant le pas sont doublés (voir ``unipram.synchronous``) pour que toutes
 les lectures voient la mémoire du début du pas.
 
 Avec un Python classique, le GIL empêche les threads de calculer en même temps :
 le résultat est juste, mais il n'y a pas d'accélération. Avec Python 3.14t
 (sans GIL), les threads calculent vraiment en parallèle, à condition de ne pas
-partager d'objets Python très utilisés (voir :func:`_private`).
+partager d'objets Python très utilisés (voir ``_private``).
 """
 
 from __future__ import annotations
@@ -17,13 +17,15 @@ import os
 import sys
 import warnings
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
+from itertools import pairwise
 from typing import Any
+from weakref import WeakKeyDictionary
 
 import numpy as np
 
 from unipram.machine import PRAM, PramArray, Step
-from unipram.synchronous import SynchronousStep, rewrite
+from unipram.synchronous import StepCache, SynchronousStep
 
 __all__ = ["ThreadedPRAM"]
 
@@ -62,7 +64,7 @@ def _run_block(function: Callable[..., None], first: int, last: int,
 class ThreadedPRAM(PRAM):
     """PRAM dont les PE sont répartis sur ``nb_threads`` threads.
 
-    Le modèle n'est pas vérifié (voir :class:`~unipram.simulated.SimulatedPRAM`) ;
+    Le modèle n'est pas vérifié (voir ``unipram.simulated.SimulatedPRAM``) ;
     en CRCW, une écriture simultanée laisse une des valeurs écrites.
     """
 
@@ -71,8 +73,8 @@ class ThreadedPRAM(PRAM):
         _warn_if_gil()
         self.nb_threads = nb_threads or os.cpu_count() or 1  # None : tous les cœurs
         self._pool = ThreadPoolExecutor(self.nb_threads)
-        self._steps: dict[Step, SynchronousStep] = {}
-        self._old: dict[PramArray, np.ndarray] = {}
+        self._steps = StepCache[SynchronousStep](lambda synchronous: synchronous)
+        self._old: WeakKeyDictionary[PramArray, np.ndarray] = WeakKeyDictionary()
 
     def _allocate(self, array: PramArray, data: np.ndarray) -> None:
         array.storage = data.copy()
@@ -82,8 +84,6 @@ class ThreadedPRAM(PRAM):
 
     def _execute(self, nb_pe: int, step: Step, arguments: tuple[Any, ...]) -> None:
         synchronous = self._steps.get(step)
-        if synchronous is None:
-            synchronous = self._steps[step] = rewrite(step)
         values = tuple(a.storage if isinstance(a, PramArray) else a for a in arguments)
         olds = tuple(self._snapshot(array) for array in synchronous.written_arrays(arguments))
         all_arguments = values + olds
@@ -92,9 +92,10 @@ class ThreadedPRAM(PRAM):
         bounds = [nb_pe * b // nb_blocks for b in range(nb_blocks + 1)]
         futures = [
             self._pool.submit(_run_block, synchronous.function, first, last, all_arguments)
-            for first, last in zip(bounds, bounds[1:])
+            for first, last in pairwise(bounds)
         ]
-        for future in futures:  # barrière de fin de pas
+        wait(futures)  # barrière de fin de pas, même si un thread a échoué
+        for future in futures:
             future.result()
 
     def _snapshot(self, array: PramArray) -> np.ndarray:

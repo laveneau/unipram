@@ -1,7 +1,7 @@
 """Suivi pas à pas d'un algorithme PRAM : qui lit et écrit quoi, et l'état des tableaux.
 
-:class:`TraceView` affiche les pas enregistrés par un
-:class:`~unipram.observers.TraceRecorder`, éventuellement avec une pause après chacun.
+``TraceView`` affiche les pas enregistrés par un
+``unipram.observers.TraceRecorder``, éventuellement avec une pause après chacun.
 Les grands tableaux et les longues listes de PE sont abrégés avec « ... ».
 """
 

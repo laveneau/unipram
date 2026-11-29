@@ -3,10 +3,14 @@
 Une machine qui réussit ces tests peut remplacer les autres (substitution de Liskov).
 """
 
+import gc
+import time
+import weakref
+
 import numpy as np
 import pytest
 
-from unipram import NIL, SimulatedPRAM, ThreadedPRAM
+from unipram import NIL, GpuPRAM, SimulatedPRAM, ThreadedPRAM
 
 SIZES = [1, 2, 7, 255, 256, 257, 1000]
 
@@ -56,6 +60,18 @@ def only_first(pe, t):
     t[pe] = 1
 
 
+def name_like_a_copy(pe, t):
+    old_t = t[pe]
+    t[pe] = old_t + t[(pe + 1) % t.size]
+
+
+TABLE = [0]
+
+
+def write_outside(pe, t):
+    TABLE[0] = t[pe]
+
+
 @pytest.mark.parametrize("size", SIZES)
 def test_reads_see_the_start_of_the_step(machine, size):
     values = np.arange(size, dtype=np.int32)
@@ -93,6 +109,24 @@ def test_an_instruction_can_call_a_function(machine):
     for jump in (1, 2):
         machine.parallel_for(4, larger_step, jump, t)
     assert machine.read(t)[0] == 9
+
+
+def test_captured_variables_may_change_between_two_steps(machine):
+    t, jump = machine.zeros(4), 1
+
+    def add_jump(pe, t):
+        t[pe] = t[pe] + jump
+
+    for _ in range(3):
+        machine.parallel_for(4, add_jump, t)
+        jump *= 2
+    assert machine.read(t).tolist() == [7, 7, 7, 7]
+
+
+def test_any_name_of_local_variable(machine):
+    t = machine.array([1, 2, 3], np.int32)
+    machine.parallel_for(3, name_like_a_copy, t)
+    assert machine.read(t).tolist() == [3, 5, 4]
 
 
 def test_concurrent_writes(machine):
@@ -140,6 +174,66 @@ def test_misuses_are_refused_by_every_machine(machine):
         machine.parallel_for(2, only_first, other)
     with pytest.raises(ValueError, match="autre machine"):
         machine.read(other)
+    with pytest.raises(TypeError, match="attend 1 argument"):
+        machine.parallel_for(2, only_first)
+    with pytest.raises(TypeError, match="argument 1 est écrit"):
+        machine.parallel_for(2, only_first, 3)
+    for shared in ([0, 0], np.zeros(2, np.int32)):  # ses accès ne seraient pas contrôlés
+        with pytest.raises(TypeError, match="un nombre ou un tableau partagé"):
+            machine.parallel_for(2, only_first, shared)
+    with pytest.raises(TypeError, match="TABLE est écrit"):
+        machine.parallel_for(2, write_outside, t)
+    assert TABLE == [0]
+    assert (machine.steps, machine.work) == (0, 0)  # rien n'a été compté
+
+
+def slow(value):
+    time.sleep(0.05)
+    return value
+
+
+def fail_first(pe, t):
+    t[pe] = slow(1) if pe > 0 else t[t.size]
+
+
+@pytest.mark.filterwarnings("ignore:Le GIL est actif")
+def test_an_error_does_not_break_the_barrier():
+    with ThreadedPRAM(4) as machine:
+        t = machine.zeros(4)
+        with pytest.raises(IndexError):
+            machine.parallel_for(4, fail_first, t)
+        assert machine.read(t).tolist() == [0, 1, 1, 1]  # tous les threads ont fini
+
+
+def test_the_memory_of_dropped_arrays_is_freed(machine):
+    t = machine.zeros(4)
+    machine.parallel_for(4, only_first, t)
+    reference = weakref.ref(t)
+    del t
+    gc.collect()
+    assert reference() is None
+
+
+def test_a_gpu_machine_keeps_its_device():
+    machine = GpuPRAM("sim")
+    used = []
+
+    class Spy:
+        def __init__(self, device):
+            used.append(device)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            pass
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("unipram.gpu.gpu.device_scope", Spy)
+        t = machine.zeros(2)
+        machine.parallel_for(2, only_first, t)
+        assert machine.read(t).tolist() == [1, 1]
+    assert used == [machine.device] * 3
 
 
 def test_threads_warn_about_the_gil(monkeypatch):

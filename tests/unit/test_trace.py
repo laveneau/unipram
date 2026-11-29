@@ -3,8 +3,7 @@
 import numpy as np
 import pytest
 
-from unipram import (
-    ConsistentWrite, Model, SimulatedPRAM, TraceRecorder, TraceView, wait_for_enter)
+from unipram import ConsistentWrite, Model, SimulatedPRAM, TraceRecorder, TraceView, wait_for_enter
 from unipram.trace import NoTrace
 
 

@@ -1,0 +1,15 @@
+{#- Les intitulés de la référence en français, que mkdocstrings n'a pas. -#}
+{#- Un intitulé absent d'ici reste en anglais. -#}
+
+{% macro t(key) %}{{ {
+  "Attributes:": "Attributs :",
+  "Default": "Par défaut",
+  "default:": "par défaut :",
+  "Description": "Description",
+  "Name": "Nom",
+  "Parameters:": "Paramètres :",
+  "Raises:": "Exceptions :",
+  "required": "obligatoire",
+  "Returns:": "Résultat :",
+  "Type": "Type",
+}[key] }}{% endmacro %}

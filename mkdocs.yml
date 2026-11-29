@@ -1,0 +1,77 @@
+# Site de documentation, publié par GitHub Pages (.github/workflows/pages.yml).
+#   python -m pip install -e ".[docs]"
+#   python -m mkdocs serve            # http://127.0.0.1:8000
+#   python -m mkdocs build --strict   # dans site/, comme l'intégration continue
+site_name: unipram
+site_description: Écrire un algorithme PRAM une seule fois, le vérifier, puis l'exécuter sur des threads ou un GPU
+site_url: https://laveneau.github.io/unipram/
+repo_url: https://github.com/laveneau/unipram
+repo_name: laveneau/unipram
+edit_uri: ""
+
+nav:
+  - Accueil: index.md
+  - Écrire un programme: programme.md
+  - Vérifier et corriger: verifier.md
+  - Mesurer et observer: observer.md
+  - Threads et GPU: machines.md
+  - Étendre unipram: etendre.md
+  - Référence: reference.md
+
+theme:
+  name: material
+  language: fr
+  font: false  # pas de police téléchargée chez Google
+  features:
+    - navigation.footer
+    - navigation.top
+    - content.code.copy
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Mode sombre
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Mode clair
+
+extra_css:
+  - css/unipram.css
+
+plugins:
+  - search:
+      lang: fr
+  - mkdocstrings:
+      custom_templates: templates
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: sphinx
+            show_source: false
+            show_root_heading: true
+            show_root_full_path: false
+            show_bases: true
+            show_signature_annotations: true
+            separate_signature: true
+            heading_level: 3
+            members_order: source
+            filters: ["!^_"]
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn

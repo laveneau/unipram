@@ -1,0 +1,5 @@
+/* Dans un tableau, un nom de classe ne se coupe pas en deux. */
+.md-typeset td:first-child code {
+  white-space: nowrap;
+  word-break: normal;
+}

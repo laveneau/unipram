@@ -26,7 +26,7 @@ class Model:
     EREW: ClassVar[Model]
     #: lecture concurrente, écriture exclusive
     CREW: ClassVar[Model]
-    #: lecture et écriture concurrentes (voir :mod:`unipram.writes`)
+    #: lecture et écriture concurrentes (voir ``unipram.writes``)
     CRCW: ClassVar[Model]
 
     def allows(self, readers: int, writers: int) -> bool:

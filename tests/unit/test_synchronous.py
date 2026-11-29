@@ -2,53 +2,48 @@
 
 import inspect
 
-import pytest
-
 from unipram import SimulatedPRAM
-from unipram.synchronous import rewrite
+from unipram.synchronous import StepCache, rewrite
 
 
 def add_next(pe, jump, t):
     t[pe] += t[pe + jump]
 
 
-def no_parameter():
-    pass
+def increment_through(pe, index, t):
+    t[index[pe]] += 1
+    index[pe] = 0
 
 
-def default_value(pe, t, jump=1):
-    t[pe] = jump
-
-
-def nested(pe, t):
-    f = lambda: 1  # noqa: E731
-    t[pe] = f()
-
-
-def reassigned(pe, jump, t):
-    jump = jump + 1
-    t[pe] = jump
-
-
-TABLE = [0]
-
-
-def writes_to_a_global(pe, t):
-    TABLE[0] = t[pe]
-
-
-def writes_to_pe(pe, t):
-    pe[0] = t[0]
+def names_like_copies(pe, t):
+    old_t = t[pe]
+    old_t_ = old_t
+    t[pe] = old_t_ + 1
 
 
 def test_reads_use_the_copy_made_at_the_start_of_the_step():
     step = rewrite(add_next)
-    assert step.parameters == ("pe", "jump", "t")
-    assert (step.written, step.written_positions) == (("t",), (1,))
+    assert step.instruction.parameters == ("pe", "jump", "t")
+    assert step.copies == ("old_t",)
     assert "t[pe] = old_t[pe] + old_t[pe + jump]" in inspect.getsource(step.function)
     new, old = [0, 0, 0], [1, 2, 3]
     step.function(0, 2, new, old)
     assert (new, old) == ([4, 0, 0], [1, 2, 3])
+
+
+def test_an_index_can_be_read_in_a_written_array():
+    step = rewrite(increment_through)
+    assert step.rewritten_parameters == ("pe", "index", "t", "old_index", "old_t")
+    source = inspect.getsource(step.function)
+    assert "t[old_index[pe]] = old_t[old_index[pe]] + 1" in source
+
+
+def test_a_copy_never_hides_a_variable():
+    step = rewrite(names_like_copies)
+    assert step.copies == ("old_t__",)
+    new = [0]
+    step.function(0, new, [5])
+    assert new == [6]
 
 
 def test_variables_of_a_closure_are_kept():
@@ -62,24 +57,26 @@ def test_variables_of_a_closure_are_kept():
     assert new == [6]
 
 
-@pytest.mark.parametrize("step, message", [
-    (no_parameter, "numéro de PE"),
-    (default_value, "paramètres positionnels simples"),
-    (nested, "pas de fonction ni de classe imbriquée"),
-    (reassigned, "réaffecté"),
-    (writes_to_a_global, "TABLE est écrit"),
-    (writes_to_pe, "premier paramètre est le numéro de PE"),
-    (len, "introuvable"),
-    (SimulatedPRAM, "n'est pas une fonction"),
-])
-def test_unsupported_instructions_are_refused(step, message):
-    with pytest.raises(TypeError, match=message):
-        rewrite(step)
-
-
-def test_only_a_shared_array_can_be_written():
+def test_written_arrays():
     array = SimulatedPRAM().array([1])
-    step = rewrite(add_next)
-    assert step.written_arrays((1, array)) == [array]
-    with pytest.raises(TypeError, match="argument 2 est écrit"):
-        step.written_arrays((1, [1]))
+    assert rewrite(add_next).written_arrays((1, array)) == [array]
+
+
+def test_a_step_is_rebuilt_only_when_a_captured_variable_changes():
+    increment = 1
+
+    def add_increment(pe, t):
+        t[pe] = t[pe] + increment
+
+    built = []
+
+    def build(step):
+        built.append(step)
+        return len(built)
+
+    cache = StepCache(build)
+    assert [cache.get(add_increment), cache.get(add_increment)] == [1, 1]
+    increment = 1000
+    assert [cache.get(add_increment), cache.get(add_increment)] == [2, 2]
+    assert cache.get(add_next) == 3
+    assert built[1].environment["increment"] == 1000

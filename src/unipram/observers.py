@@ -1,8 +1,8 @@
 """Observer une exécution sur le simulateur, sans modifier le simulateur.
 
 Le simulateur prévient ses observateurs à chaque événement (patron « observateur »).
-Chacun a une seule tâche : mesurer (:class:`StepStatistics`), garder l'état de la
-mémoire (:class:`TraceRecorder`) ou l'endroit d'une erreur (:class:`FailureRecorder`).
+Chacun a une seule tâche : mesurer (``StepStatistics``), garder l'état de la
+mémoire (``TraceRecorder``) ou l'endroit d'une erreur (``FailureRecorder``).
 """
 
 from __future__ import annotations

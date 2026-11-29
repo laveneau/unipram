@@ -2,7 +2,7 @@
 
 Pendant un pas, les lectures et les écritures sont enregistrées avec leur PE. À la fin
 du pas, un arbitre les confronte au modèle déclaré, et une violation lève
-:class:`~unipram.model.AccessViolation` : un algorithme écrit pour EREW qui lit une
+``AccessViolation`` : un algorithme écrit pour EREW qui lit une
 même case depuis deux PE échoue bruyamment, au lieu d'être faux en silence.
 
 Adapté du simulateur ``pramsim`` du cours HPC Programming (en anglais).
@@ -27,6 +27,7 @@ __all__ = ["SimulatedPRAM"]
 class SimulatedPRAM(PRAM):
     """PRAM simulée, qui vérifie le modèle de concurrence à chaque pas.
 
+    ```python
     >>> machine = SimulatedPRAM(Model.EREW)
     >>> t = machine.array([3, 1, 4, 1])
     >>> def lit_voisin(pe, t):
@@ -41,11 +42,13 @@ class SimulatedPRAM(PRAM):
     ...
     unipram.model.AccessViolation: EREW violé au pas 2 : la case t0[0] est lue par 4 PE (0, 1, 2, 3)
 
+    ```
+
     :param model: le modèle de concurrence à respecter.
     :param writes: le choix de la valeur en cas d'écritures concurrentes.
-    :param observers: prévenus à chaque pas (voir :mod:`unipram.observers`).
+    :param observers: prévenus à chaque pas (voir ``unipram.observers``).
 
-    Les mesures sont dans :attr:`statistics`.
+    Les mesures sont dans ``statistics``.
     """
 
     def __init__(self, model: Model = Model.CREW, writes: WritePolicy | None = None,
@@ -72,6 +75,9 @@ class SimulatedPRAM(PRAM):
             values = self._referee.settle(log)
         except AccessViolation as violation:
             self._report_failure(log, violation.culprits)
+            raise
+        except Exception:  # dans la stratégie d'écriture : aucun PE n'est responsable
+            self._report_failure(log, ())
             raise
         for cell, value in values.items():
             cell.array.storage[cell.index] = value

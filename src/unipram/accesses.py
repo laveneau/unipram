@@ -92,6 +92,7 @@ class SharedView:
         if self._array.dtype.kind in "iub" and _has_decimals(value):
             raise TypeError(f"{cell} = {value} : {self._array.name} contient des entiers "
                             "(utilisez // pour une division entière)")
+        self._array.dtype.type(value)  # échoue ici, avec ce PE, si la valeur ne convient pas
         self._log.writes.append(Access(self._pe, cell, value))
 
     def _cell(self, index: Any) -> Cell:
@@ -117,7 +118,7 @@ class Referee:
         self.writes = writes
 
     def settle(self, log: StepLog) -> dict[Cell, Any]:
-        """Les cases à modifier et leur nouvelle valeur.
+        """Les cases à modifier et leur nouvelle valeur, du type du tableau.
 
         :raises AccessViolation: si le pas ne respecte pas le modèle.
         """
@@ -140,7 +141,8 @@ class Referee:
 
     def _resolve(self, cell: Cell, values: Mapping[int, Any], log: StepLog) -> Any:
         try:
-            return self.writes.resolve([values[pe] for pe in sorted(values)])
+            value = self.writes.resolve([values[pe] for pe in sorted(values)])
         except WriteConflict as conflict:
             raise AccessViolation(f"pas {log.number}, case {cell} : {conflict}",
                                   values) from conflict
+        return cell.array.dtype.type(value)  # une fusion peut dépasser la capacité du type

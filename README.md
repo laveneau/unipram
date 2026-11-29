@@ -9,13 +9,14 @@ once, in plain Python. The same code then runs on three machines:
 | `ThreadedPRAM(nb_threads)` | runs each step on a few threads (Brent's theorem); use free-threaded Python for a real speed-up |
 | `GpuPRAM(device)` | runs each step as a GPU kernel, with [unigpu](https://pypi.org/project/unigpu/) |
 
-Error messages and docstrings are in French.
+**[Documentation](https://laveneau.github.io/unipram/)** (in French, like the
+error messages and the docstrings).
 
 ## Install
 
 ```bash
 python -m pip install unipram            # simulator and threads (needs only NumPy)
-python -m pip install "unipram[metal]"   # with a GPU: metal, cuda or opencl
+python -m pip install "unipram[metal]"   # with a GPU: metal, cuda, cuda13 or opencl
 ```
 
 ## Example
@@ -52,7 +53,10 @@ maximum(SimulatedPRAM(Model.EREW), [3, 9, 4, 1])
 # AccessViolation: EREW violé au pas 1 : la case T[1] est lue par 2 PE (0, 1)
 ```
 
-Only the simulator checks the accesses: debug there first.
+Only the simulator checks the accesses: debug there first. An instruction must
+be a plain function, defined with `def` in a file or a notebook. It takes the
+number of its processor, then numbers and shared arrays, and writes only to
+these arrays and its local variables. Every machine refuses anything else.
 
 ## See every step
 
@@ -75,12 +79,19 @@ after the step. Changed cells are in brackets, and large data are shortened.
 - **Another measure:** a subclass of `StepObserver`, given to the simulator.
 - **Another machine:** a subclass of `PRAM`.
 
+To raise an error when the written values are incompatible, a `WritePolicy`
+raises `WriteConflict`.
+
 ## Develop
 
 ```bash
 python -m pip install -e ".[test]"
+python -m ruff check .
 python -m mypy
 python -m pytest --cov
+
+python -m pip install -e ".[docs]"
+python -m mkdocs serve
 ```
 
 ## License
