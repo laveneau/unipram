@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "unipram"
+dynamic = ["version"]
+description = "Write PRAM algorithms once; check them on a simulator, run them on threads or a GPU"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Lilian Aveneau" }]
+keywords = ["PRAM", "parallel algorithms", "teaching", "simulator", "GPU"]
+classifiers = [
+    "Intended Audience :: Education",
+    "Natural Language :: French",
+    "Programming Language :: Python :: 3",
+    "Typing :: Typed",
+]
+dependencies = ["numpy>=2.0"]
+
+[project.optional-dependencies]
+gpu = ["unigpu>=0.3"]
+metal = ["unigpu[metal]>=0.3"]
+cuda = ["unigpu[cuda]>=0.3"]
+opencl = ["unigpu[opencl]>=0.3"]
+test = ["pytest>=8", "pytest-cov>=5", "mypy>=1.15", "unigpu>=0.3"]
+
+[tool.hatch.version]
+path = "src/unipram/__init__.py"
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "src"]
+addopts = "--doctest-modules"
+markers = ["gpu: needs a real GPU (metal, cuda or opencl)"]
+
+[tool.coverage.run]
+branch = true
+source = ["unipram"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+files = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["unigpu.*"]
+ignore_missing_imports = true
