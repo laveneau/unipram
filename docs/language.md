@@ -34,6 +34,7 @@ costs: 13 steps, work 22, at most 3 PEs
 
 If the `unipram` command is not found, use `python -m unipram`. With `--trace`,
 each step is displayed; with `--step`, there is also a pause after each one.
+`--stats` measures the concurrency.
 `unipram --help` gives all the options.
 
 In Python, the algorithm is read from a file, with `Algorithm.read("scan.pram")`,
@@ -234,6 +235,45 @@ step 2, line 5, 2 PEs: X[i] *= 2
     X after  | [6]  4  [10]
 ```
 
+## Measure the concurrency
+
+How many PEs use the same cell in one step? With `--stats`, the command gives the
+worst case of the run, and the weakest model that is sufficient. In Python, give a
+`LanguageStatistics` to `run`:
+
+```python
+from unipram import LanguageStatistics, Model
+
+maximum = Algorithm("""
+def maximum(M):
+    n = len(M)
+    jump = 1
+    while jump < n:
+        for i in range(n - jump) IN PARALLEL:
+            M[i] = max(M[i], M[i + jump])
+        jump *= 2
+    return M[0]
+""")
+statistics = LanguageStatistics()
+maximum.run([3, 9, 4, 1], model=Model.CRCW, observers=[statistics])
+print(statistics)
+print("writes:", sum(step.writes for step in statistics.history))
+```
+
+```text
+at most 2 readers and 1 writer of one cell: CREW is enough
+writes: 9
+```
+
+- `concurrent_reads` and `concurrent_writes` are the largest numbers of readers and
+  writers of one cell in one step.
+- `history` has one `StepStats` per step, with its total numbers of `reads` and
+  `writes`. Here, 4 of the 9 writes change the variables `n` and `jump`.
+- The weakest model is given **for this run**, not for all data.
+- Run with the `CRCW` model: otherwise, the run stops at the first refused access.
+- Only the shared memory counts. A PE that reads the same cell twice in a step counts
+  once; so does a PE that writes it twice.
+
 ## Procedures
 
 A text can contain several `def`. The **last one** is the algorithm to run. The
@@ -281,7 +321,7 @@ The times will be different on another machine: measure your own.
 `unipram` also interprets the instructions that numba cannot execute exactly like
 Python. This is much slower. It happens:
 
-- with an observer, so with `--trace` and `--step`;
+- with an observer, so with `--trace`, `--step` and `--stats`;
 - with a private array, or an operation other than `min`, `max` or a simple
   calculation such as `lambda a, b: a + b`;
 - if an array or a variable mixes several types, or contains anything other than

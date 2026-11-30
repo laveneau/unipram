@@ -36,6 +36,12 @@ def test_statistics_count_accesses_of_one_processor():
     assert statistics.accesses_per_step == 2
 
 
+def test_statistics_count_all_the_accesses():
+    statistics = StepStatistics()
+    statistics.step_finished(log_with(3, 2))
+    assert (statistics.history[0].reads, statistics.history[0].writes) == (3, 2)
+
+
 def test_failure_recorder():
     recorder = FailureRecorder()
     assert recorder.failure is None

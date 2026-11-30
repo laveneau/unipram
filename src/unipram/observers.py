@@ -14,10 +14,10 @@ import numpy as np
 
 from unipram.accesses import StepLog
 from unipram.machine import PramArray
-from unipram.model import Model
+from unipram.measures import Statistics, StepStats
 
 __all__ = ["Failure", "FailureRecorder", "StepObserver", "StepRecord", "StepStatistics",
-           "StepStats", "TraceRecorder"]
+           "TraceRecorder"]
 
 
 @dataclass(frozen=True)
@@ -50,47 +50,14 @@ class StepObserver:
 
 # ---- measures --------------------------------------------------------------------------
 
-@dataclass(frozen=True)
-class StepStats:
-    """What a step did, as the shared memory sees it."""
-
-    readers_of_one_cell: int
-    writers_of_one_cell: int
-    accesses_of_one_pe: int
-
-
-class StepStatistics(StepObserver):
+class StepStatistics(Statistics, StepObserver):
     """Measure the concurrency and the accesses of each step."""
 
-    def __init__(self) -> None:
-        self.history: list[StepStats] = []
-
     def step_finished(self, log: StepLog) -> None:
-        self.history.append(StepStats(
-            max(map(len, log.readers().values()), default=0),
-            max(map(len, log.written_values().values()), default=0),
-            max(log.accesses_per_pe().values(), default=0),
-        ))
-
-    @property
-    def concurrent_reads(self) -> int:
-        """The largest number of PEs that read one cell in one step."""
-        return max((stats.readers_of_one_cell for stats in self.history), default=0)
-
-    @property
-    def concurrent_writes(self) -> int:
-        """The largest number of PEs that wrote one cell in one step."""
-        return max((stats.writers_of_one_cell for stats in self.history), default=0)
-
-    @property
-    def accesses_per_step(self) -> int:
-        """The largest number of memory accesses by one PE in one step."""
-        return max((stats.accesses_of_one_pe for stats in self.history), default=0)
-
-    def weakest_model(self) -> Model:
-        """The weakest model that is enough for all the steps so far."""
-        return next(model for model in (Model.EREW, Model.CREW, Model.CRCW)
-                    if model.allows(self.concurrent_reads, self.concurrent_writes))
+        self.history.append(StepStats.measure(
+            [*map(len, log.readers().values())],
+            [*map(len, log.written_values().values())],
+            log.accesses_per_pe().values()))
 
 
 # ---- trace -------------------------------------------------------------------------------

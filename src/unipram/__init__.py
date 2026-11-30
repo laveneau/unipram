@@ -11,6 +11,7 @@ from unipram.language import (
     Algorithm,
     Costs,
     LanguageObserver,
+    LanguageStatistics,
     Outcome,
     PramRuntimeError,
     PramSyntaxError,
@@ -20,6 +21,7 @@ from unipram.language import (
 )
 from unipram.machine import NIL, PRAM, PramArray, Step
 from unipram.machines import MachineFactory, machine_factories
+from unipram.measures import Statistics, StepStats
 from unipram.model import AccessViolation, Model
 from unipram.observers import (
     Failure,
@@ -27,7 +29,6 @@ from unipram.observers import (
     StepObserver,
     StepRecord,
     StepStatistics,
-    StepStats,
     TraceRecorder,
 )
 from unipram.simulated import SimulatedPRAM
@@ -60,6 +61,7 @@ __all__ = [
     "Failure",
     "FailureRecorder",
     "LanguageObserver",
+    "LanguageStatistics",
     "MachineFactory",
     "MergeWrite",
     "Model",
@@ -69,6 +71,7 @@ __all__ = [
     "PramRuntimeError",
     "PramSyntaxError",
     "SimulatedPRAM",
+    "Statistics",
     "Step",
     "StepLog",
     "StepObserver",

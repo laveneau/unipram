@@ -22,6 +22,8 @@ instruction, and `MachineFactory` the type of a function that creates a machine.
 
 ::: unipram.language.trace.StepPrinter
 
+::: unipram.language.statistics.LanguageStatistics
+
 ::: unipram.language.reports.LanguageObserver
 
 ::: unipram.language.reports.StepReport
@@ -64,7 +66,9 @@ instruction, and `MachineFactory` the type of a function that creates a machine.
 
 ::: unipram.observers.StepStatistics
 
-::: unipram.observers.StepStats
+::: unipram.measures.Statistics
+
+::: unipram.measures.StepStats
 
 ::: unipram.observers.TraceRecorder
 

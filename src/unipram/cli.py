@@ -13,7 +13,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from unipram.language import Algorithm, LanguageObserver, StepPrinter
+from unipram.language import Algorithm, LanguageObserver, LanguageStatistics, StepPrinter
 from unipram.language.errors import PramRuntimeError, PramSyntaxError, explain
 from unipram.model import AccessViolation, Model
 from unipram.trace import wait_for_enter
@@ -44,11 +44,12 @@ def main(arguments: Sequence[str] | None = None) -> int:
     """Run the command; return 0 if all goes well, 1 if the algorithm has an error."""
     parser = _parser()
     options = parser.parse_args(arguments)
+    statistics = [LanguageStatistics()] if options.stats else []
     try:
         outcome = Algorithm.read(options.algorithm).run(
             *options.arguments, model=_MODELS[options.model],
-            writes=_WRITES[options.writes](options.seed), observers=_observers(options),
-            max_steps=options.max_steps)
+            writes=_WRITES[options.writes](options.seed),
+            observers=[*_observers(options), *statistics], max_steps=options.max_steps)
     except (OSError, UnicodeDecodeError, TypeError) as error:  # file, number of arguments
         parser.error(str(error))
     except (PramSyntaxError, PramRuntimeError, AccessViolation) as error:
@@ -58,6 +59,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
         print(f"{name} = {values}")
     print(f"result: {outcome.result}")
     print(f"costs: {outcome.costs}")
+    for measures in statistics:
+        print(f"concurrency: {measures}")
     return 0
 
 
@@ -75,6 +78,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--seed", type=int, metavar="N",
                         help="arbitrary writes: choose the winning PE at random "
                              "(the same seed makes the same choices)")
+    parser.add_argument("--stats", action="store_true",
+                        help="show how many PEs use the same cell, and the sufficient model")
     parser.add_argument("--trace", action="store_true", help="show every step")
     parser.add_argument("--step", action="store_true",
                         help="show every step, with a pause after each one")

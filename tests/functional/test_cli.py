@@ -39,6 +39,20 @@ def test_the_arrays_the_result_and_the_costs_are_printed(scan, capsys):
         "Y = [3, 12, 16, 17]\nresult: None\ncosts: 13 steps, work 22, at most 3 PEs\n")
 
 
+def test_the_concurrency_is_printed_on_demand(scan, capsys):
+    assert main([scan, "[3, 9, 4, 1]", "+", "--stats"]) == 0
+    assert capsys.readouterr().out.endswith(
+        "costs: 13 steps, work 22, at most 3 PEs\n"
+        "concurrency: at most 1 reader and 1 writer of one cell: EREW is enough\n")
+
+
+def test_the_concurrency_is_printed_after_the_trace(scan, capsys):
+    assert main([scan, "[3, 9]", "+", "--trace", "--stats"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("step 1")
+    assert lines[-1].startswith("concurrency: ")
+
+
 @pytest.mark.parametrize("operation, expected", [
     ("max", "[3, 9, 9]"), ("min", "[3, 3, 3]"), ("*", "[3, 27, 108]"), ("&", "[3, 1, 0]"),
     ("|", "[3, 11, 15]"), ("^", "[3, 10, 14]"),
