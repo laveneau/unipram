@@ -10,6 +10,7 @@ import numpy as np
 
 from unipram.language.memory import Names
 from unipram.language.teams import Block, Listed, Members, Packed
+from unipram.language.values import count
 
 __all__ = ["BlockTurns", "ListedTurns", "Turns", "UniformTurns"]
 
@@ -25,11 +26,11 @@ class ListedTurns(Turns):
 
     def __init__(self, names: Names, ranges: Sequence[tuple[int, range]]) -> None:
         self._names = names
-        self._ranges = ranges
+        self._ranges = [(pe, values, count(values)) for pe, values in ranges]
 
     def play(self, name: str) -> Iterator[Members]:
-        for turn in range(max(len(values) for _, values in self._ranges)):
-            active = [(pe, values[turn]) for pe, values in self._ranges if turn < len(values)]
+        for turn in range(max(size for _, _, size in self._ranges)):
+            active = [(pe, values[turn]) for pe, values, size in self._ranges if turn < size]
             for pe, value in active:
                 self._names.assign(name, pe, value)
             yield Listed([pe for pe, _ in active])

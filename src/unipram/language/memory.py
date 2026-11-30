@@ -40,6 +40,7 @@ from unipram.language.operands import (
     SharedVariable,
     UnsupportedError,
 )
+from unipram.language.values import count
 
 if TYPE_CHECKING:
     from unipram.language.nodes import Function
@@ -429,7 +430,7 @@ class PrivateNames(Names):
     parallel = True
 
     def __init__(self, axes: Mapping[str, range], outer: Names) -> None:
-        sizes = [len(values) for values in axes.values()]
+        sizes = [count(values) for values in axes.values()]
         self.size = prod(sizes)
         self._axes = [AxisCells(values, prod(sizes[k + 1:]), self.size)
                       for k, values in enumerate(axes.values())]

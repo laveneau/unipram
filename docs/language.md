@@ -283,6 +283,8 @@ others can only be called from the sequential part, each one alone on its line:
 - A procedure changes the arrays it receives directly. The other values are copied.
 - `return` ends the procedure; it is not allowed in a parallel loop.
 - An algorithm can receive another one: `blocks.run(values, 4, add, scan)`.
+- Two procedures of the same text cannot have the same name, nor can two parameters
+  of the same procedure.
 - In an expression, a PE can call `abs`, `len`, `max`, `min` and the operations
   received as parameters.
 
@@ -295,6 +297,11 @@ It also has:
   `is not` can only be used with `None`;
 - `and`, `or`, `not` and `a if test else b`;
 - the assignments `=`, `+=`, `*=`... of only one variable or cell.
+
+`~` changes the bits of an integer: for a test, write `not`.
+
+From Python, an algorithm receives an array as a list, a tuple, a `range` or a NumPy
+array. It must have only one dimension.
 
 The rest of Python is refused, with the line number: lists, `print`, `import`,
 `break`... Texts can only be used as comments.
@@ -330,6 +337,29 @@ Python. This is much slower. It happens:
 - if a name is private for some PEs and shared for the others;
 - in CRCW, with `ArbitraryWrite(seed=...)`, with your own `WritePolicy`, or if the
   numbers of the PEs are in decreasing order.
+
+## Limits
+
+A mistake in an algorithm must not block the computer or fill its memory. Beyond
+these limits, `unipram` stops with a message and the line number:
+
+| What | Limit |
+|---|---:|
+| steps (`max_steps` or `--max-steps` changes this limit) | 1,000,000 |
+| turns of `for` loops in a row without any step | the same number |
+| PEs of a parallel loop | 2³² |
+| PEs of an instruction that is interpreted | 2²² |
+| cells created by `array`, for all the PEs of the instruction | 2³⁰ |
+| size of an integer (about 3,000 digits) | 10,000 bits |
+| size of a text or a tuple given from Python, or of their sums | 1,000,000 |
+| procedure calls inside one another | 50 |
+| calculations inside one another, in an expression | 50 |
+| blocks inside one another (each `elif` counts too) | 100 |
+
+- Python accepts only 99 levels of indentation.
+- With many blocks around each call, the limit on procedure calls is lower.
+- A large algorithm can still need more memory than the computer has.
+- In a terminal, Ctrl+C stops the algorithm.
 
 ## What about Python programs?
 

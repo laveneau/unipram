@@ -11,11 +11,12 @@ from typing import Any, NoReturn
 
 from unipram.accesses import Referee
 from unipram.language.code import Access
-from unipram.language.errors import PramRuntimeError
+from unipram.language.errors import PramRuntimeError, describe
 from unipram.language.memory import Cell
 from unipram.language.reports import LanguageObserver, StepReport
 from unipram.language.steps import Place, Record, Scope, Split, Step
 from unipram.language.teams import Listed
+from unipram.language.values import accepted
 from unipram.model import AccessViolation
 
 __all__ = ["Interpreter"]
@@ -85,7 +86,7 @@ class Interpreter:
             number = place.team.names.number(scope.pe)
             self._fail(place, record, (number,))
             who = f"PE {number}: " if place.team.names.parallel else ""
-            raise PramRuntimeError(place.line, f"{who}{_explain(error)}") from error
+            raise PramRuntimeError(place.line, f"{who}{describe(error)}") from error
         return results
 
     def forbid(self, step: Step, cell: Cell, access: Access, pes: Sequence[int],
@@ -112,7 +113,9 @@ class Interpreter:
         written = {cell: {number(pe): value for pe, value in values.items()}
                    for cell, values in record.written().items()}
         try:
-            return self.referee.decide(readers, written, step.where)
+            values = self.referee.decide(readers, written, step.where)
+            return {cell: accepted(value) if len(written[cell]) > 1 else value
+                    for cell, value in values.items()}
         except AccessViolation as violation:
             violation.line = step.line
             self._fail(step, record, violation.culprits)
@@ -120,7 +123,7 @@ class Interpreter:
         except Exception as error:
             self._fail(step, record, ())
             raise PramRuntimeError(
-                step.line, f"concurrent writes: {_explain(error)}") from error
+                step.line, f"concurrent writes: {describe(error)}") from error
 
     def _fail(self, place: Place, record: Record, culprits: Sequence[Any]) -> None:
         report = self._report(place, record)
@@ -139,11 +142,3 @@ class Interpreter:
                 report.writes.setdefault(names.number(pe), {})[cell] = value
             report.answers = {names.number(pe): answer for pe, answer in record.answers}
         return report
-
-
-def _explain(error: Exception) -> str:
-    if isinstance(error, LookupError):
-        return str(error.args[0]) if error.args else type(error).__name__
-    if isinstance(error, ZeroDivisionError):
-        return "division by zero"
-    return f"{type(error).__name__}: {error}"

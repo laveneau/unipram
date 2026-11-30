@@ -10,6 +10,7 @@ from typing import Any
 
 from unipram.language.cells import BOOL, INT, REAL, Kind
 from unipram.language.code import Code, UnsupportedError, Value
+from unipram.language.values import invert, left_shift, multiply, power
 
 __all__ = ["calculate", "known"]
 
@@ -143,7 +144,7 @@ def _absolute(code: Code, operand: Value) -> Value:
 
 
 def _invert(code: Code, operand: Value) -> Value:
-    if operand.kind is BOOL:  # deprecated by Python, which shows a warning
+    if operand.kind is BOOL:  # refused, or deprecated by Python, which shows a warning
         raise UnsupportedError("~ of a boolean")
     return Value(INT, code.let(f"-1 - {code.integer(operand)}"))
 
@@ -218,6 +219,12 @@ _RULES: dict[Callable[..., Any], Callable[..., Value]] = {
     operator.is_: _answer(_is_none), operator.is_not: _answer(_is_none, negated=True),
     operator.not_: _answer(Code.truth, negated=True),
 }
+
+#: The operators of the language have a limit; these are the same ones without it, which
+#: a function given by the user can be. In both cases, 64 bits are far below the limit.
+_RULES |= {limited: _RULES[free] for limited, free in (
+    (multiply, operator.mul), (power, operator.pow), (left_shift, operator.lshift),
+    (invert, operator.invert))}
 
 _TEMPLATES: dict[bytes, Callable[..., Any]] = {
     template.__code__.co_code: function for template, function in (

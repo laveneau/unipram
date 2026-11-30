@@ -13,9 +13,9 @@ from operator import index as to_integer
 from typing import Any
 
 from unipram.language.arithmetic import calculate
-from unipram.language.cells import Cells, filled
+from unipram.language.cells import filled
 from unipram.language.code import Code, UnsupportedError, Value
-from unipram.language.errors import PramRuntimeError
+from unipram.language.errors import PramRuntimeError, describe
 from unipram.language.memory import (
     Array,
     Cell,
@@ -26,9 +26,10 @@ from unipram.language.memory import (
     Symbol,
 )
 from unipram.language.operands import FunctionOperand, LengthOperand, Operand
-from unipram.language.runtime import Machine
+from unipram.language.runtime import MAX_PROCESSORS, Machine
 from unipram.language.steps import Action, Scope
 from unipram.language.teams import Everyone, Team
+from unipram.language.values import MAX_CELLS, accepted
 from unipram.source import SourceLine
 
 __all__ = ["Allocate", "Assign", "Binary", "Block", "Call", "Choice", "Constant", "Element",
@@ -370,9 +371,13 @@ class Block:
         return all(statement.is_empty for statement in self.statements)
 
     def execute(self, machine: Machine, team: Team) -> None:
-        if team.members:
-            for statement in self.statements:
+        if not team.members:
+            return
+        for statement in self.statements:
+            try:
                 statement.execute(machine, team)
+            except (MemoryError, RecursionError) as error:
+                raise PramRuntimeError(statement.line, describe(error)) from None
 
 
 @dataclass(frozen=True)
@@ -445,6 +450,7 @@ class Repeat(Statement):
 
     def execute(self, machine: Machine, team: Team) -> None:
         for members in machine.turns(self.line, team, self.values).play(self.variable):
+            machine.turn(self.line)
             self.body.execute(machine, team.only(members))
 
 
@@ -459,6 +465,8 @@ class Parallel(Statement):
     def execute(self, machine: Machine, team: Team) -> None:
         ranges = [machine.evaluate_once(self.line, team, values.act) for values in self.ranges]
         names = PrivateNames(dict(zip(self.variables, ranges, strict=True)), team.names)
+        if names.size > MAX_PROCESSORS:
+            raise PramRuntimeError(self.line, f"too many PEs (at most {MAX_PROCESSORS})")
         self.body.execute(machine, Team(names, Everyone(names.size)))
         team.names.forget(names.own)
 
@@ -476,10 +484,15 @@ class Allocate(Statement):
 
     def execute(self, machine: Machine, team: Team) -> None:
         names = team.names
-        for pe, cells in machine.evaluate(self.line, team, self._cells):
-            names.bind(self.name, pe, Array(self.name, cells, names.parallel))
+        contents = machine.evaluate(self.line, team, self._content)
+        if sum(size for _, (size, _) in contents) > MAX_CELLS:
+            raise PramRuntimeError(self.line,
+                                   f"{self.name}: too many cells (at most {MAX_CELLS})")
+        for pe, (size, value) in contents:
+            names.bind(self.name, pe, Array(self.name, filled(size, value), names.parallel))
 
-    def _cells(self, scope: Scope) -> Cells:
+    def _content(self, scope: Scope) -> tuple[int, Any]:
+        """The size of the array, and the first value of its cells."""
         size, value = self.size.evaluate(scope), self.value.evaluate(scope)
         try:
             length = to_integer(size)
@@ -488,7 +501,7 @@ class Allocate(Statement):
                               "(// is the integer division)") from None
         if length < 0:
             raise LookupError(f"{self.name} = array({size}): the size is negative")
-        return filled(length, value)
+        return length, accepted(value)
 
 
 class ReturnSignal(Exception):  # noqa: N818 (this is not an error)
@@ -578,7 +591,8 @@ class Operation(Function):
         self._function = function
 
     def call(self, scope: Scope, arguments: Sequence[Expression]) -> Any:
-        return self._function(*(argument.evaluate(scope) for argument in arguments))
+        return accepted(self._function(*(argument.evaluate(scope)
+                                         for argument in arguments)))
 
     def launch(self, statement: Launch, machine: Machine, team: Team) -> None:
         if statement.assign is None:

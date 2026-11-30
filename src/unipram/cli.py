@@ -7,7 +7,11 @@ from __future__ import annotations
 
 import argparse
 import ast
+import errno
+import io
 import operator
+import os
+import sys
 from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
@@ -40,21 +44,58 @@ _WRITES: dict[str, Callable[[int | None], WritePolicy]] = {
 }
 
 
+#: How a system says that nobody reads the output any more; the second one is for Windows.
+_CLOSED = (errno.EPIPE, errno.EINVAL)
+
+
 def main(arguments: Sequence[str] | None = None) -> int:
-    """Run the command; return 0 if all goes well, 1 if the algorithm has an error."""
+    """Run the command.
+
+    :return: 0 if all goes well, 1 if the algorithm has an error or if the output cannot be
+        written, 130 after Ctrl+C.
+    """
+    if isinstance(sys.stdout, io.TextIOWrapper):  # it may not accept all the characters
+        sys.stdout.reconfigure(errors="backslashreplace")
     parser = _parser()
     options = parser.parse_args(arguments)
+    try:
+        code = _interruptible(parser, options)
+        sys.stdout.flush()
+    except OSError as error:
+        if error.errno not in _CLOSED:
+            print(f"the output cannot be written: {error}", file=sys.stderr)
+        _drop_output()
+        return 1
+    return code
+
+
+def _drop_output() -> None:
+    """Python writes what is left when it exits, and would fail again: send it nowhere."""
+    with open(os.devnull, "w") as nowhere:
+        os.dup2(nowhere.fileno(), sys.stdout.fileno())
+
+
+def _interruptible(parser: argparse.ArgumentParser, options: argparse.Namespace) -> int:
+    try:
+        return _run(parser, options)
+    except KeyboardInterrupt:
+        print("interrupted", file=sys.stderr)
+        return 130
+
+
+def _run(parser: argparse.ArgumentParser, options: argparse.Namespace) -> int:
     statistics = [LanguageStatistics()] if options.stats else []
     try:
-        outcome = Algorithm.read(options.algorithm).run(
+        algorithm = _read(parser, options.algorithm)
+        outcome = algorithm.run(
             *options.arguments, model=_MODELS[options.model],
             writes=_WRITES[options.writes](options.seed),
             observers=[*_observers(options), *statistics], max_steps=options.max_steps)
-    except (OSError, UnicodeDecodeError, TypeError) as error:  # file, number of arguments
-        parser.error(str(error))
     except (PramSyntaxError, PramRuntimeError, AccessViolation) as error:
         print(f"{options.algorithm}: {explain(error)}")
         return 1
+    except (TypeError, ValueError) as error:  # the arguments
+        parser.error(str(error))
     for name, values in outcome.arrays.items():
         print(f"{name} = {values}")
     print(f"result: {outcome.result}")
@@ -62,6 +103,13 @@ def main(arguments: Sequence[str] | None = None) -> int:
     for measures in statistics:
         print(f"concurrency: {measures}")
     return 0
+
+
+def _read(parser: argparse.ArgumentParser, path: Path) -> Algorithm:
+    try:
+        return Algorithm.read(path)
+    except (OSError, UnicodeDecodeError) as error:
+        parser.error(str(error))
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -83,9 +131,20 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--trace", action="store_true", help="show every step")
     parser.add_argument("--step", action="store_true",
                         help="show every step, with a pause after each one")
-    parser.add_argument("--max-steps", type=int, default=1_000_000, metavar="N",
-                        help="stop the algorithm after N steps (%(default)s by default)")
+    parser.add_argument("--max-steps", type=_positive, default=1_000_000, metavar="N",
+                        help="stop the algorithm after N steps, or N turns of for loops in a "
+                             "row without any step (%(default)s by default)")
     return parser
+
+
+def _positive(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"{text} is not a positive integer")
+    return value
 
 
 def _argument(text: str) -> Any:
@@ -98,7 +157,7 @@ def _argument(text: str) -> Any:
             raise argparse.ArgumentTypeError(f"{text}: {error}") from error
     try:
         return ast.literal_eval(text)
-    except (ValueError, SyntaxError) as error:
+    except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError) as error:
         raise argparse.ArgumentTypeError(
             f"{text} is not a value, an operation or a .pram file") from error
 

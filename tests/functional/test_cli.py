@@ -1,6 +1,10 @@
 """The ``unipram`` command."""
 
+import errno
+import io
+import os
 import runpy
+import subprocess
 import sys
 
 import pytest
@@ -126,6 +130,9 @@ def test_an_endless_loop_is_stopped(tmp_path, capsys):
     (["SCAN", "[1]"], "scan expects 2 argument(s)"),
     (["SCAN", "[1]", "plus"], "plus is not a value"),
     (["SCAN", "[1", "+"], "[1 is not a value"),
+    (["SCAN", "(" * 5000, "+"], "is not a value"),
+    (["SCAN", f"({'-' * 5000}1)", "+"], "is not a value"),
+    (["SCAN", f"[0x{'f' * 6000}]", "+"], "Y: this integer is too large"),
     (["SCAN", "[1]", "absent.pram"], "absent.pram: "),
     (["SCAN", "[1]", "+", "--model", "ERCW"], "invalid choice"),
 ])
@@ -134,6 +141,77 @@ def test_a_wrong_command_is_refused(scan, capsys, arguments, message):
         main([scan if argument == "SCAN" else argument for argument in arguments])
     assert stopped.value.code == 2
     assert message in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value", ["0", "-5", "many"])
+def test_the_number_of_steps_must_be_positive(scan, capsys, value):
+    with pytest.raises(SystemExit) as caught:
+        main([scan, "[1]", "+", "--max-steps", value])
+    assert caught.value.code == 2
+    assert f"{value} is not a positive integer" in capsys.readouterr().err
+
+
+def test_a_matrix_is_refused(scan, capsys):
+    with pytest.raises(SystemExit) as caught:
+        main([scan, "[[1, 2], [3, 4]]", "+"])
+    assert caught.value.code == 2
+    assert "Y: an array must have only one dimension" in capsys.readouterr().err
+
+
+def test_ctrl_c_stops_the_algorithm(scan, capsys, monkeypatch):
+    def interrupted(*arguments, **options):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("unipram.cli.Algorithm.run", interrupted)
+    assert main([scan, "[1]", "+"]) == 130
+    assert capsys.readouterr().err == "interrupted\n"
+
+
+def test_the_reader_of_the_output_can_stop_first(tmp_path):
+    """As in ``unipram file.pram "[0]" --trace | head``."""
+    path = written(tmp_path, "def f(X):\n    for k in range(5000):\n        X[0] = k\n")
+    command = [sys.executable, "-m", "unipram", path, "[0]", "--trace"]
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        assert process.stdout.readline().startswith(b"step 1")
+        process.stdout.close()
+        assert process.stderr.read() == b""
+    assert process.returncode == 1
+
+
+def test_an_output_that_nobody_reads_is_not_an_error(scan, capsys, monkeypatch):
+    reader, writer = os.pipe()
+    os.close(reader)
+    with open(writer, "w") as closed:
+        monkeypatch.setattr("sys.stdout", closed)
+        assert main([scan, "[1]", "+"]) == 1
+    assert capsys.readouterr().err == ""
+
+
+def test_an_output_that_cannot_be_written_is_an_error(scan, capsys, monkeypatch):
+    def full(*arguments, **options):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr("unipram.cli.Algorithm.run", full)
+    with open(os.devnull, "w") as output:
+        monkeypatch.setattr("sys.stdout", output)
+        assert main([scan, "[1]", "+"]) == 1
+    assert "No space left on device" in capsys.readouterr().err
+
+
+def test_the_output_can_be_a_text(scan, monkeypatch):
+    monkeypatch.setattr("sys.stdout", io.StringIO())
+    assert main([scan, "[1, 2]", "+"]) == 0
+    assert sys.stdout.getvalue().startswith("Y = [1, 3]\n")
+
+
+def test_the_output_accepts_all_the_characters(tmp_path):
+    """A redirected output does not always use UTF-8, for example on Windows."""
+    path = written(tmp_path, "def f(X):\n    X[0] = X[5]  # x \u2264 5\n")
+    finished = subprocess.run(
+        [sys.executable, "-m", "unipram", path, "[1]"], capture_output=True, text=True,
+        env={**os.environ, "PYTHONIOENCODING": "ascii"}, check=False)
+    assert (finished.returncode, finished.stderr) == (1, "")
+    assert finished.stdout.endswith("# x \\u2264 5\n")
 
 
 def test_python_dash_m_unipram(scan, capsys, monkeypatch):

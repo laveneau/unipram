@@ -44,21 +44,27 @@ from unipram.language.nodes import (
     Unary,
     While,
 )
+from unipram.language.values import accepted, invert, left_shift, multiply, power
 from unipram.source import SourceLine
 
-__all__ = ["parse"]
+__all__ = ["MAX_BLOCKS", "MAX_NESTING", "parse"]
+
+#: The largest depth of an expression, and the most blocks inside one another (Python
+#: accepts 99; here, an ``elif`` also counts). Beyond this, running the algorithm could
+#: exceed the limits of Python.
+MAX_NESTING, MAX_BLOCKS = 50, 100
 
 _BINARY: dict[type[ast.AST], Callable[[Any, Any], Any]] = {
-    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: multiply,
     ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod,
-    ast.Pow: operator.pow, ast.LShift: operator.lshift, ast.RShift: operator.rshift,
+    ast.Pow: power, ast.LShift: left_shift, ast.RShift: operator.rshift,
     ast.BitAnd: operator.and_, ast.BitOr: operator.or_, ast.BitXor: operator.xor,
     ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Lt: operator.lt, ast.LtE: operator.le,
     ast.Gt: operator.gt, ast.GtE: operator.ge, ast.Is: operator.is_,
     ast.IsNot: operator.is_not,
 }
 _UNARY: dict[type[ast.AST], Callable[[Any], Any]] = {
-    ast.USub: operator.neg, ast.Not: operator.not_, ast.Invert: operator.invert,
+    ast.USub: operator.neg, ast.Not: operator.not_, ast.Invert: invert,
 }
 
 
@@ -91,7 +97,11 @@ def parse(source: str, environment: Mapping[str, Symbol]) -> dict[str, Procedure
     """
     lines = _Lines(source)
     try:
-        return _procedures(ast.parse(_lowercase_parallel(source)), lines, environment)
+        module = ast.parse(_lowercase_parallel(source))
+        _check_limits(module)
+        return _procedures(module, lines, environment)
+    except (MemoryError, RecursionError):  # Python does not give the line
+        raise PramSyntaxError(lines.longest, _TOO_LONG) from None
     except SyntaxError as error:
         raise PramSyntaxError(lines[error.lineno or 1], _clearer(error.msg)) from error
     except tokenize.TokenError as error:
@@ -109,6 +119,10 @@ class _Lines:
     def __getitem__(self, number: int) -> SourceLine:
         return SourceLine(number, self._texts.get(number, ""))
 
+    @property
+    def longest(self) -> SourceLine:
+        return self[max(self._texts, key=lambda number: len(self._texts[number]))]
+
 
 class _RefusedError(Exception):
     """Python accepts line ``number``, but this language does not."""
@@ -118,12 +132,42 @@ class _RefusedError(Exception):
         self.number = number
 
 
+_TOO_LONG = "this expression is too long: write it in several steps"
+
+
+def _check_limits(module: ast.Module) -> None:
+    """Refuse what would exceed the limits of Python; this check is not recursive.
+
+    :raises _RefusedError: if an expression, or the blocks, are nested too deeply, or if an
+        integer is too large.
+    """
+    waiting: list[tuple[ast.AST, int, int]] = [(module, 0, 0)]
+    while waiting:
+        node, blocks, depth = waiting.pop()
+        if isinstance(node, ast.stmt):
+            blocks, depth = blocks + hasattr(node, "body"), 0
+        elif isinstance(node, ast.expr):
+            depth += 1
+        if blocks > MAX_BLOCKS + 1:  # the procedure is also one
+            _refuse(node, "too many nested blocks, or too many elif")
+        if depth > MAX_NESTING:
+            _refuse(node, _TOO_LONG)
+        if isinstance(node, ast.Constant):
+            try:
+                accepted(node.value)
+            except LookupError as error:
+                _refuse(node, str(error))
+        waiting += [(child, blocks, depth) for child in ast.iter_child_nodes(node)]
+
+
 def _procedures(module: ast.Module, lines: _Lines,
                 environment: Mapping[str, Symbol]) -> dict[str, Procedure]:
     procedures: dict[str, Procedure] = {}
     shared = dict(environment)
     for statement in module.body:
         if isinstance(statement, ast.FunctionDef):
+            if statement.name in procedures:
+                _refuse(statement, f"there are two procedures named {statement.name}")
             procedures[statement.name] = _procedure(statement, lines, shared)
         elif not _is_text(statement):
             _refuse(statement, "an algorithm is written in a function: def name(parameters):")
@@ -165,7 +209,10 @@ def _procedure(tree: ast.FunctionDef, lines: _Lines,
     if (tree.decorator_list or arguments.vararg or arguments.kwarg or arguments.kwonlyargs
             or arguments.defaults or arguments.posonlyargs):
         _refuse(tree, "a procedure can only have simple parameters")
-    return Procedure(tree.name, [argument.arg for argument in arguments.args],
+    parameters = [argument.arg for argument in arguments.args]
+    if len(set(parameters)) < len(parameters):
+        _refuse(tree, "each parameter needs its own name")
+    return Procedure(tree.name, parameters,
                      _Statements(lines, parallel=False).block(tree.body), environment)
 
 
@@ -175,9 +222,10 @@ def _is_text(statement: ast.stmt) -> bool:
 
 
 def _refuse(node: ast.AST, message: str = "") -> NoReturn:
-    line = getattr(node, "lineno", 1)
-    text = ast.unparse(node).splitlines()[0]
-    raise _RefusedError(line, message or f'"{text}" does not exist in this language')
+    if not message:
+        text = ast.unparse(node).splitlines()[0]
+        message = f'"{text}" does not exist in this language'
+    raise _RefusedError(getattr(node, "lineno", 1), message)
 
 
 class _Expressions(ast.NodeVisitor):

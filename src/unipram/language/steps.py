@@ -11,6 +11,7 @@ from unipram.language.cells import EMPTY
 from unipram.language.code import Access, Code
 from unipram.language.memory import Cell, Names, Passable, Symbol
 from unipram.language.teams import Members, Team
+from unipram.language.values import accepted
 from unipram.source import SourceLine
 
 if TYPE_CHECKING:
@@ -101,8 +102,11 @@ class Scope:
         return value
 
     def write(self, cell: Cell, value: Any) -> None:
-        """Record a write: it takes effect at the end of the step."""
-        self._record.writes.append((self.pe, cell, value))
+        """Record a write: it takes effect at the end of the step.
+
+        :raises LookupError: if the value is too large.
+        """
+        self._record.writes.append((self.pe, cell, accepted(value)))
 
     def answer(self, value: Any) -> None:
         """Record the answer to a test."""

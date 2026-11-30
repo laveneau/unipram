@@ -65,13 +65,17 @@ class Algorithm:
             max_steps: int = 1_000_000, engine: Engine = _ENGINE) -> Outcome:
         """Run the algorithm.
 
-        :param arguments: one per parameter; a list or a NumPy array becomes a shared
-            array, and a function becomes an operation.
-        :param max_steps: stops an infinite loop.
+        :param arguments: one per parameter; a list, a tuple, a ``range`` or a NumPy
+            array becomes a shared array, and a function becomes an operation.
+        :param max_steps: stops an infinite loop: at most ``max_steps`` steps, and as many
+            turns of ``for`` loops without any step.
         :param engine: speeds up large runs, without changing the results;
             ``NoAccelerator()`` interprets everything.
         :raises AccessViolation: if a step does not respect ``model``.
         :raises PramRuntimeError: if a statement cannot be run.
+        :raises TypeError: if the number of arguments is wrong, or if one is an array of
+            arrays.
+        :raises ValueError: if an argument is too large, or ``max_steps`` less than 1.
         """
         main = self.main
         if len(arguments) != len(main.parameters):
