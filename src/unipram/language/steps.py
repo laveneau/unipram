@@ -4,15 +4,17 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections import defaultdict
-from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from unipram.language.cells import EMPTY
 from unipram.language.code import Access, Code
-from unipram.language.memory import Cell, Names, Symbol
+from unipram.language.memory import Cell, Names, Passable, Symbol
 from unipram.language.teams import Members, Team
 from unipram.source import SourceLine
+
+if TYPE_CHECKING:
+    from unipram.language.nodes import Function
 
 __all__ = ["Action", "Place", "Record", "Scope", "Split", "Step"]
 
@@ -62,9 +64,13 @@ class Scope:
         """The value of a variable."""
         return self._find(name).value(self.read)
 
-    def argument(self, name: str) -> Any:
+    def argument(self, name: str) -> Passable:
         """The value of a variable, or the array (or function) that has this name."""
         return self._find(name).argument(self.read)
+
+    def size(self, name: str) -> int:
+        """The size of the array that has this name."""
+        return self._find(name).size()
 
     def element(self, name: str, index: Any) -> Cell:
         """The cell ``name[index]``."""
@@ -83,11 +89,8 @@ class Scope:
         """This name now refers to ``found``."""
         self._names.bind(name, self.pe, found)
 
-    def function(self, name: str) -> Callable[..., Any]:
-        found = self._names.find(name, self.pe)
-        if not callable(found):
-            raise LookupError(f"{name} is not a function")
-        return found
+    def function(self, name: str) -> Function:
+        return self._names.function(name, self.pe)
 
     def read(self, cell: Cell) -> Any:
         value = cell.value

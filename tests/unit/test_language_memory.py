@@ -13,7 +13,6 @@ from unipram.language.memory import (
     SharedNames,
     SharedSlot,
     Variable,
-    symbol,
 )
 from unipram.language.operands import (
     AxisOperand,
@@ -34,7 +33,7 @@ def content(cell):
 
 @pytest.fixture
 def shared():
-    return SharedNames({"T": array_of(1, 2), "n": symbol("n", 2)})
+    return SharedNames({"T": array_of(1, 2), "n": Variable(SharedSlot("n", 2))})
 
 
 @pytest.fixture
@@ -93,19 +92,13 @@ def test_a_variable_is_not_an_array():
     assert variable.target() == Cell(slot, 0)
     assert str(variable.target()) == "v" and variable.target().title == "variable v"
     assert variable.value(lambda cell: cell.value + 1) == 8
-    assert variable.argument(content) == 7
+    assert variable.argument(content).result() == 7
     with pytest.raises(LookupError, match="v is a variable, not an array"):
         variable.element(0)
 
 
 def test_two_arrays_with_the_same_values_have_different_cells():
     assert Cell(array_of(1), 0) != Cell(array_of(1), 0)
-
-
-def test_symbol_keeps_arrays_and_makes_variables():
-    array = array_of(1)
-    assert symbol("X", array) is array
-    assert symbol("X", 3).value(content) == 3
 
 
 # ---- names -----------------------------------------------------------------------------
@@ -196,7 +189,8 @@ def test_the_sequential_part_is_not_compiled(shared):
 
 
 @pytest.mark.parametrize("found", [
-    array_of("a", "b"), array_of(1, private=True), symbol("v", "a"), symbol("v", 2**63)])
+    array_of("a", "b"), array_of(1, private=True), Variable(SharedSlot("v", "a")),
+    Variable(SharedSlot("v", 2**63))])
 def test_values_without_a_type_need_the_interpreter(found):
     with pytest.raises(UnsupportedError):
         found.operand(written=False)

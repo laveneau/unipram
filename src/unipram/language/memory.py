@@ -12,10 +12,11 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from functools import cached_property
 from math import prod
 from operator import index as to_integer
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple, Protocol
 
 import numpy as np
 
@@ -40,18 +41,58 @@ from unipram.language.operands import (
     UnsupportedError,
 )
 
-__all__ = ["Array", "Cell", "Names", "PeNumber", "PrivateNames", "PrivateSlots", "SharedNames",
-           "SharedSlot", "Slots", "Store", "Symbol", "Variable", "symbol"]
+if TYPE_CHECKING:
+    from unipram.language.nodes import Function
+
+__all__ = ["Array", "Cell", "Names", "Passable", "PeNumber", "PlainValue", "PrivateNames",
+           "PrivateSlots", "Receiver", "SharedNames", "SharedSlot", "Slots", "Store", "Symbol",
+           "Variable"]
 
 #: The number of a PE: an integer, or a pair ``(i, j)``.
 PeNumber = int | tuple[int, ...]
 
 
-class Symbol(ABC):
+class Receiver(Protocol):
+    """Where the result of a procedure goes."""
+
+    def bind(self, found: Symbol) -> None:
+        """Now refer to ``found``: this is not a step."""
+
+    def assign(self, value: Any) -> None:
+        """Copy a value: this is a step."""
+
+
+class Passable(ABC):
+    """What a procedure can receive or return: a value, an array or a function."""
+
+    @abstractmethod
+    def named(self, name: str) -> Symbol:
+        """What the parameter ``name`` refers to, if it receives this."""
+
+    @abstractmethod
+    def give(self, receiver: Receiver) -> None:
+        """Give itself to the receiver of a result."""
+
+    def result(self) -> Any:
+        """What Python receives if the algorithm returns this."""
+        return self
+
+    def contents(self) -> dict[str, list[Any]]:
+        """The values of the array, by its name; empty if this is not an array."""
+        return {}
+
+
+class Symbol(Passable):
     """What a name refers to: a variable, an array or a function.
 
     A method raises ``LookupError`` when the name cannot be used that way.
     """
+
+    def named(self, name: str) -> Symbol:
+        return self
+
+    def give(self, receiver: Receiver) -> None:
+        receiver.bind(self)
 
     @abstractmethod
     def describe(self) -> str:
@@ -61,8 +102,8 @@ class Symbol(ABC):
         """Its value in a computation; ``read`` reads a cell."""
         raise LookupError(f"{self.describe()}, not a value")
 
-    def argument(self, read: Callable[[Cell], Any]) -> Any:
-        """What a function or a procedure receives: a value, or the object itself."""
+    def argument(self, read: Callable[[Cell], Any]) -> Passable:
+        """What a procedure receives: a copy of the value, or the object itself."""
         return self
 
     @abstractmethod
@@ -72,6 +113,14 @@ class Symbol(ABC):
     def element(self, index: Any) -> Cell:
         """The cell ``name[index]``."""
         raise LookupError(f"{self.describe()}, not an array")
+
+    def size(self) -> int:
+        """The number of cells of an array."""
+        raise LookupError("len expects an array: len(T)")
+
+    def function(self, name: str) -> Function:
+        """Itself, to call it; ``name`` is the name used in the text."""
+        raise LookupError(f"{name} is not a function")
 
     def operand(self, written: bool) -> Operand:
         """What it is for compiled code, which can change it if ``written``."""
@@ -169,6 +218,15 @@ class Array(Store, Symbol):
     def label(self, index: int) -> str:
         return f"{self.name}[{index}]"
 
+    def size(self) -> int:
+        return len(self)
+
+    def result(self) -> list[Any]:
+        return self.cells.to_list()
+
+    def contents(self) -> dict[str, list[Any]]:
+        return {self.name: self.cells.to_list()}
+
     def operand(self, written: bool) -> Operand:
         return SharedArray(self)
 
@@ -227,8 +285,8 @@ class Variable(Symbol):
     def value(self, read: Callable[[Cell], Any]) -> Any:
         return read(self._cell)
 
-    def argument(self, read: Callable[[Cell], Any]) -> Any:
-        return read(self._cell)
+    def argument(self, read: Callable[[Cell], Any]) -> Passable:
+        return PlainValue(read(self._cell))
 
     def target(self) -> Cell:
         return self._cell
@@ -239,9 +297,20 @@ class Variable(Symbol):
         return BroadcastOperand(self._cell.value)
 
 
-def symbol(name: str, value: Any) -> Symbol:
-    """What ``name`` will refer to: an array or a function, or else a shared variable."""
-    return value if isinstance(value, Symbol) else Variable(SharedSlot(name, value))
+@dataclass(frozen=True)
+class PlainValue(Passable):
+    """A value, which is always copied."""
+
+    value: Any
+
+    def named(self, name: str) -> Symbol:
+        return Variable(SharedSlot(name, self.value))
+
+    def give(self, receiver: Receiver) -> None:
+        receiver.assign(self.value)
+
+    def result(self) -> Any:
+        return self.value
 
 
 class Names(ABC):
@@ -257,6 +326,16 @@ class Names(ABC):
     @abstractmethod
     def find(self, name: str, pe: int) -> Symbol | None:
         """What this name refers to for a PE, or ``None``."""
+
+    def function(self, name: str, pe: int) -> Function:
+        """The function that has this name.
+
+        :raises LookupError: if there is none.
+        """
+        found = self.find(name, pe)
+        if found is None:
+            raise LookupError(f"{name} is not a function")
+        return found.function(name)
 
     @abstractmethod
     def create(self, name: str, pe: int) -> Symbol:

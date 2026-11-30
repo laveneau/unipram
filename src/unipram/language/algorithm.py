@@ -7,13 +7,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-
 from unipram.accesses import Referee
 from unipram.language.accelerator import Accelerator, Engine
-from unipram.language.cells import ListCells, from_array
+from unipram.language.inputs import share
 from unipram.language.interpreter import Interpreter
-from unipram.language.memory import Array, Symbol, symbol
+from unipram.language.memory import Passable, Symbol
 from unipram.language.nodes import Length, Operation, Procedure
 from unipram.language.parser import parse
 from unipram.language.reports import LanguageObserver
@@ -79,24 +77,16 @@ class Algorithm:
         if len(arguments) != len(main.parameters):
             raise TypeError(f"{main.name} expects {len(main.parameters)} argument(s) "
                             f"({', '.join(main.parameters)}), got {len(arguments)}")
-        values = [_share(name, value)
+        values = [share(value, name)
                   for name, value in zip(main.parameters, arguments, strict=True)]
         referee = Referee(model, writes or ArbitraryWrite())
         machine = Machine(Interpreter(referee, observers), engine, max_steps)
-        result = main.run(machine, values)
-        arrays = {value.name: value.cells.to_list()
-                  for value in values if isinstance(value, Array)}
-        return Outcome(result.cells.to_list() if isinstance(result, Array) else result,
-                       arrays, machine.costs)
+        result = main.run(machine, values).result()
+        arrays = {name: content for value in values
+                  for name, content in value.contents().items()}
+        return Outcome(result, arrays, machine.costs)
 
 
-def _share(name: str, value: Any) -> Symbol:
-    if isinstance(value, np.ndarray) and value.ndim:
-        return Array(name, from_array(value))
-    if isinstance(value, (np.ndarray, np.generic)):
-        value = value.tolist()  # a Python number, which does not overflow
-    if isinstance(value, (list, tuple)):
-        return Array(name, ListCells(value))
-    if isinstance(value, Algorithm):
-        return value.main
-    return Operation(name, value) if callable(value) else symbol(name, value)
+@share.register
+def _(algorithm: Algorithm, name: str) -> Passable:
+    return algorithm.main

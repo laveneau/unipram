@@ -16,7 +16,15 @@ from unipram.language.arithmetic import calculate
 from unipram.language.cells import Cells, filled
 from unipram.language.code import Code, UnsupportedError, Value
 from unipram.language.errors import PramRuntimeError
-from unipram.language.memory import Array, Cell, PrivateNames, SharedNames, Symbol, symbol
+from unipram.language.memory import (
+    Array,
+    Cell,
+    Passable,
+    PlainValue,
+    PrivateNames,
+    SharedNames,
+    Symbol,
+)
 from unipram.language.operands import FunctionOperand, LengthOperand, Operand
 from unipram.language.runtime import Machine
 from unipram.language.steps import Action, Scope
@@ -50,9 +58,13 @@ class Expression(ABC):
     def evaluate(self, scope: Scope) -> Any:
         """The value of the expression for a PE."""
 
-    def argument(self, scope: Scope) -> Any:
-        """What a function or a procedure receives: possibly an array or a function."""
-        return self.evaluate(scope)
+    def argument(self, scope: Scope) -> Passable:
+        """What a procedure receives: possibly an array or a function."""
+        return PlainValue(self.evaluate(scope))
+
+    def size(self, scope: Scope) -> int:
+        """The size of the array that the expression refers to."""
+        raise LookupError("len expects an array: len(T)")
 
     @abstractmethod
     def lower(self, code: Code) -> Value:
@@ -113,8 +125,11 @@ class Name(Target):
     def evaluate(self, scope: Scope) -> Any:
         return scope.value(self.name)
 
-    def argument(self, scope: Scope) -> Any:
+    def argument(self, scope: Scope) -> Passable:
         return scope.argument(self.name)
+
+    def size(self, scope: Scope) -> int:
+        return scope.size(self.name)
 
     def cell(self, scope: Scope) -> Cell:
         return scope.target(self.name)
@@ -265,8 +280,7 @@ class Call(Expression):
         return _names(*self.arguments) | {self.function}
 
     def evaluate(self, scope: Scope) -> Any:
-        function = scope.function(self.function)
-        return function(*(argument.argument(scope) for argument in self.arguments))
+        return scope.function(self.function).call(scope, self.arguments)
 
     def lower(self, code: Code) -> Value:
         return code.operand(self.function).call(code, self.function, self.arguments)
@@ -480,7 +494,7 @@ class Allocate(Statement):
 class ReturnSignal(Exception):  # noqa: N818 (this is not an error)
     """Stops a procedure and carries its result."""
 
-    def __init__(self, value: Any) -> None:
+    def __init__(self, value: Passable) -> None:
         super().__init__()
         self.value = value
 
@@ -508,10 +522,28 @@ class Launch(Statement):
         return Assign(self.line, self.target, self.call) if self.target else None
 
     def execute(self, machine: Machine, team: Team) -> None:
-        function = team.names.find(self.call.function, next(iter(team.members)))
-        if not isinstance(function, Function):
-            raise PramRuntimeError(self.line, f"{self.call.function} is not a function")
+        try:
+            function = team.names.function(self.call.function, next(iter(team.members)))
+        except LookupError as error:
+            raise PramRuntimeError(self.line, str(error)) from None
         function.launch(self, machine, team)
+
+
+@dataclass(frozen=True)
+class _Result:
+    """Puts the result of a procedure in ``target``."""
+
+    target: Target
+    line: SourceLine
+    machine: Machine
+    team: Team
+
+    def bind(self, found: Symbol) -> None:
+        self.machine.evaluate_once(self.line, self.team,
+                                   lambda scope: self.target.bind(scope, found))
+
+    def assign(self, value: Any) -> None:
+        Assign(self.line, self.target, Constant(value)).execute(self.machine, self.team)
 
 
 class Function(Symbol):
@@ -526,8 +558,11 @@ class Function(Symbol):
     def target(self) -> Cell:
         raise LookupError(f"{self.describe()}: choose another name")
 
+    def function(self, name: str) -> Function:
+        return self
+
     @abstractmethod
-    def __call__(self, *arguments: Any) -> Any:
+    def call(self, scope: Scope, arguments: Sequence[Expression]) -> Any:
         """The result, when a PE calls the function in an expression."""
 
     @abstractmethod
@@ -542,11 +577,8 @@ class Operation(Function):
         super().__init__(name)
         self._function = function
 
-    def __call__(self, *arguments: Any) -> Any:
-        for argument in arguments:
-            if isinstance(argument, Symbol):
-                raise LookupError(f"{self.name}: {argument.describe()}, not a value")
-        return self._function(*arguments)
+    def call(self, scope: Scope, arguments: Sequence[Expression]) -> Any:
+        return self._function(*(argument.evaluate(scope) for argument in arguments))
 
     def launch(self, statement: Launch, machine: Machine, team: Team) -> None:
         if statement.assign is None:
@@ -564,10 +596,10 @@ class Length(Operation):
     def __init__(self) -> None:
         super().__init__("len", len)
 
-    def __call__(self, *arguments: Any) -> Any:
-        if [type(argument) for argument in arguments] != [Array]:
+    def call(self, scope: Scope, arguments: Sequence[Expression]) -> Any:
+        if len(arguments) != 1:
             raise LookupError("len expects an array: len(T)")
-        return self._function(*arguments)
+        return arguments[0].size(scope)
 
     def operand(self, written: bool) -> Operand:
         return LengthOperand()
@@ -591,7 +623,7 @@ class Procedure(Function):
         """Does it only contain ``pass`` and texts?"""
         return self._body.is_empty
 
-    def __call__(self, *arguments: Any) -> Any:
+    def call(self, scope: Scope, arguments: Sequence[Expression]) -> Any:
         raise LookupError(f"{self.name} is a procedure: call it alone, on its own line, "
                           "in the sequential part")
 
@@ -606,21 +638,17 @@ class Procedure(Function):
             raise PramRuntimeError(line, f"{self.name} expects {len(self.parameters)} "
                                          f"argument(s), got {len(arguments)}")
         with machine.call(line, self.name):
-            value = self.run(machine, arguments)
-        if target is None:
-            return
-        if isinstance(value, Symbol):
-            machine.evaluate_once(line, team, lambda scope: target.bind(scope, value))
-        else:
-            Assign(line, target, Constant(value)).execute(machine, team)
+            result = self.run(machine, arguments)
+        if target is not None:
+            result.give(_Result(target, line, machine, team))
 
-    def run(self, machine: Machine, arguments: Sequence[Any]) -> Any:
+    def run(self, machine: Machine, arguments: Sequence[Passable]) -> Passable:
         """Run the procedure and return its result."""
         names = dict(self._environment)
-        names.update((name, symbol(name, value))
-                     for name, value in zip(self.parameters, arguments, strict=True))
+        names.update((name, argument.named(name))
+                     for name, argument in zip(self.parameters, arguments, strict=True))
         try:
             self._body.execute(machine, Team(SharedNames(names), Everyone(1)))
         except ReturnSignal as signal:
             return signal.value
-        return None
+        return PlainValue(None)
