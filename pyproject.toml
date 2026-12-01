@@ -37,13 +37,7 @@ Source = "https://github.com/laveneau/unipram"
 Issues = "https://github.com/laveneau/unipram/issues"
 
 [project.optional-dependencies]
-# The five GPU options keep the commands of unipram 0.1 working. The documentation
-# installs unigpu directly: it is another project, with its own options.
-gpu = ["unigpu>=0.3"]
-metal = ["unigpu[metal]>=0.3"]
-cuda = ["unigpu[cuda]>=0.3"]
-cuda13 = ["unigpu[cuda13]>=0.4"]  # CUDA 13, for example on Google Colab
-opencl = ["unigpu[opencl]>=0.3"]
+# For a GPU, users install unigpu: it is another project, with its own options.
 test = ["pytest>=8", "pytest-cov>=5", "mypy>=1.15", "ruff>=0.9", "unigpu>=0.3"]
 docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9.6", "mkdocstrings[python]>=0.29"]
 

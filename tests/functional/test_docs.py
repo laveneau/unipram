@@ -3,6 +3,7 @@
 import dataclasses
 import inspect
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -52,6 +53,12 @@ def test_every_public_name_is_in_the_reference():
     reference = (DOCS / "reference.md").read_text(encoding="utf-8")
     for name in [*unipram.__all__, "GpuPRAM"]:
         assert re.search(rf"(::: unipram(\.\w+)+\.{name}$|`{name}`)", reference, re.MULTILINE), name
+
+
+def test_unigpu_is_installed_with_its_own_options():
+    """unigpu is another project: the options of unipram are only for its developers."""
+    project = tomllib.loads((DOCS.parent / "pyproject.toml").read_text(encoding="utf-8"))
+    assert set(project["project"]["optional-dependencies"]) == {"test", "docs"}
 
 
 @pytest.mark.parametrize("name", CLASSES)
