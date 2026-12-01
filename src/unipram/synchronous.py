@@ -53,6 +53,7 @@ class SynchronousStep:
 
     @property
     def rewritten_parameters(self) -> tuple[str, ...]:
+        """The parameters of the new function: the old ones, then the copies."""
         return self.instruction.parameters + self.copies
 
     def kernel_source(self, kernel_name: str, gpu_name: str, size_name: str) -> str:
@@ -132,6 +133,7 @@ class StepCache[Built]:
         self._built: dict[Callable[..., Any], tuple[dict[str, Any], Built]] = {}
 
     def get(self, step: Callable[..., Any]) -> Built:
+        """Return what was built for ``step``; build it again if a captured value has changed."""
         values = captured(step)
         if step in self._built:
             previous, built = self._built[step]
@@ -150,6 +152,7 @@ class _Rewriter(ast.NodeTransformer):
         self._copies = copies
 
     def _old(self, array: str, index: ast.expr, node: ast.AST) -> ast.Subscript:
+        """Build the read of ``array[index]`` in the copy of the array."""
         return ast.copy_location(
             ast.Subscript(ast.Name(self._copies[array], ast.Load()),
                           self.visit(index), ast.Load()),
@@ -157,12 +160,14 @@ class _Rewriter(ast.NodeTransformer):
         )
 
     def visit_Subscript(self, node: ast.Subscript) -> ast.AST:
+        """Read the copy instead of an array that the step writes."""
         if (isinstance(node.ctx, ast.Load) and isinstance(node.value, ast.Name)
                 and node.value.id in self._copies):
             return self._old(node.value.id, node.slice, node)
         return self.generic_visit(node)
 
     def visit_AugAssign(self, node: ast.AugAssign) -> ast.AST:
+        """Split an augmented assignment: it reads the copy and writes the array."""
         # X[i] += v  becomes  X[i] = old_X[i] + v
         target = node.target
         if (isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name)

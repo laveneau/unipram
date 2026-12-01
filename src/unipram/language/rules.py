@@ -31,6 +31,7 @@ class AnyRead(ReadRule):
     """Several PEs can read the same cell."""
 
     def check(self, code: Code, name: str, cell: str) -> None:
+        """Nothing to check."""
         pass
 
 
@@ -38,6 +39,7 @@ class ExclusiveRead(ReadRule):
     """Only one PE reads a cell; it can read it several times."""
 
     def check(self, code: Code, name: str, cell: str) -> None:
+        """Mark the cell with the PE; record the mark of another PE, if there is one."""
         readers = code.parameter(name, "readers", lambda own: own.ledger.readers)
         reader, first = f"{readers}[{cell}]", f"marks[{Mark.READ:d}]"
         with code.block(f"if {reader} < base:"):
@@ -51,6 +53,7 @@ class NoRead(ReadRule):
     """The shared memory cannot be read here: the interpreter will say why."""
 
     def check(self, code: Code, name: str, cell: str) -> None:
+        """Never compile this read."""
         raise UnsupportedError(f"read of {name}")
 
 
@@ -66,6 +69,7 @@ class ExclusiveWrite(WriteRule):
     """Only one PE writes to a cell."""
 
     def again(self, code: Code, old: Value, new: Value, writer: str) -> None:
+        """Refuse the second write."""
         _refuse(code, writer)
 
 
@@ -73,6 +77,7 @@ class FirstWrite(WriteRule):
     """The value of the first PE is kept."""
 
     def again(self, code: Code, old: Value, new: Value, writer: str) -> None:
+        """Ignore the new value."""
         code.line("pass")
 
 
@@ -80,6 +85,7 @@ class SameWrite(WriteRule):
     """The values must be the same."""
 
     def again(self, code: Code, old: Value, new: Value, writer: str) -> None:
+        """Refuse a different value."""
         with code.block(f"if {old.state} != {new.state} or "
                         f"({new.state} == {IS_VALUE} and {old.text} != {new.text}):"):
             _refuse(code, writer)
@@ -92,6 +98,7 @@ class MergedWrite(WriteRule):
     operator: Callable[[Any, Any], Any]
 
     def again(self, code: Code, old: Value, new: Value, writer: str) -> None:
+        """Merge the new value with the old one, if the type stays the same."""
         merged = calculate(code, self.operator, old, new)
         if merged.kind is not old.kind:
             raise UnsupportedError("the merge changes the type")
@@ -106,19 +113,24 @@ class _Compiled(WriteRules[WriteRule]):
     """The rules of compiled code. The same rules are equal, so they are compiled once."""
 
     def first(self) -> WriteRule:
+        """Keep the first value."""
         return FIRST_WRITE
 
     def same(self) -> WriteRule:
+        """Refuse different values."""
         return SAME_WRITE
 
     def merged(self, operator: Callable[[Any, Any], Any]) -> WriteRule:
+        """Merge the values, if compiled code knows the operator."""
         return MergedWrite(known(operator))
 
     def custom(self) -> WriteRule:
+        """Not possible in compiled code."""
         raise UnsupportedError("an unknown write policy")
 
 
 def read_rule(model: Model) -> ReadRule:
+    """The read rule of this model."""
     return ANY_READ if model.concurrent_reads else EXCLUSIVE_READ
 
 

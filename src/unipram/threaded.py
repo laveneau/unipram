@@ -31,6 +31,7 @@ __all__ = ["ThreadedPRAM"]
 
 
 def _warn_if_gil() -> None:
+    """Warn that the GIL prevents any speed-up."""
     is_enabled = getattr(sys, "_is_gil_enabled", None)  # does not exist before Python 3.13
     if is_enabled is None or is_enabled():
         warnings.warn("The GIL is enabled: threads will not speed up pure Python code. "
@@ -55,6 +56,7 @@ def _private(value: Any) -> Any:
 
 def _run_block(function: Callable[..., None], first: int, last: int,
                arguments: tuple[Any, ...]) -> None:
+    """Run the PEs from ``first`` to ``last`` (excluded), one after another."""
     local = tuple(_private(a) for a in arguments)
     for pe in range(first, last):
         function(pe, *local)
@@ -78,12 +80,15 @@ class ThreadedPRAM(PRAM):
         self._old: WeakKeyDictionary[PramArray, np.ndarray] = WeakKeyDictionary()
 
     def _allocate(self, array: PramArray, data: np.ndarray) -> None:
+        """Copy the data."""
         array.storage = data.copy()
 
     def _read(self, array: PramArray) -> np.ndarray:
+        """Return a copy of the array."""
         return np.array(array.storage)
 
     def _execute(self, nb_pe: int, step: Step, arguments: tuple[Any, ...]) -> None:
+        """Copy the written arrays, then share the PEs between the threads."""
         synchronous = self._steps.get(step)
         values = tuple(a.storage if isinstance(a, PramArray) else a for a in arguments)
         olds = tuple(self._snapshot(array) for array in synchronous.written_arrays(arguments))
@@ -100,6 +105,7 @@ class ThreadedPRAM(PRAM):
             future.result()
 
     def _snapshot(self, array: PramArray) -> np.ndarray:
+        """Copy an array as it is before the step; the copy's memory is reused."""
         old = self._old.get(array)
         if old is None:
             old = self._old[array] = np.empty_like(array.storage)
@@ -107,4 +113,5 @@ class ThreadedPRAM(PRAM):
         return old
 
     def close(self) -> None:
+        """Stop the threads."""
         self._pool.shutdown()

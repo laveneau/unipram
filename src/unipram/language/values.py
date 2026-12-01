@@ -41,6 +41,7 @@ def accepted(value: Any) -> Any:
 
 
 def _too_large() -> LookupError:
+    """The error for an integer with too many bits."""
     return LookupError(f"this integer is too large (at most {MAX_BITS} bits)")
 
 

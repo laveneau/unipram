@@ -40,6 +40,7 @@ class Cell:
 
     @property
     def title(self) -> str:
+        """The cell as shown in an error message."""
         return f"cell {self}"
 
 
@@ -104,6 +105,7 @@ class SharedView:
 
     @property
     def size(self) -> int:
+        """The number of cells of the array."""
         return self._array.size
 
     def __len__(self) -> int:
@@ -124,6 +126,7 @@ class SharedView:
         self._log.writes.append(Access(self._pe, cell, value))
 
     def _cell(self, index: Any) -> Cell:
+        """Return the cell at ``index``, after checking that it exists."""
         name = self._array.name
         if isinstance(index, (bool, np.bool_)) or not isinstance(index, (int, np.integer)):
             raise TypeError(f"{name}[{index!r}]: an index must be an integer "
@@ -135,6 +138,7 @@ class SharedView:
 
 
 def _has_decimals(value: Any) -> bool:
+    """Return whether ``value`` is a float with a fractional part."""
     return isinstance(value, (float, np.floating)) and not float(value).is_integer()
 
 
@@ -171,6 +175,7 @@ class Referee:
 
     def _check_exclusive[C: Location](self, users: Mapping[C, Iterable[Any]], verb: str,
                          where: str) -> None:
+        """Refuse a cell that several PEs use in the same step."""
         for cell, pes in users.items():
             culprits = sorted(pes)
             if len(culprits) > 1:
@@ -187,6 +192,7 @@ class Referee:
                                f"is {verb} by {count} PEs ({listed})", culprits)
 
     def _resolve(self, cell: Location, values: Mapping[Any, Any], where: str) -> Any:
+        """Choose the value that the write policy gives to ``cell``."""
         try:
             return self.writes.resolve([values[pe] for pe in sorted(values)])
         except WriteConflict as conflict:

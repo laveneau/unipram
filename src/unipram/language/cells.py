@@ -113,6 +113,7 @@ class Cells(ABC):
         return False
 
     def to_list(self) -> list[Any]:
+        """All the values, in a Python list."""
         return [self.get(index) for index in range(len(self))]
 
     def patch(self, patch: Patch) -> Cells:
@@ -122,6 +123,7 @@ class Cells(ABC):
         return self._patch(patch)
 
     def _patch(self, patch: Patch) -> Cells:
+        """Change the cells one by one."""
         cells: Cells = self
         for indices, *new in patch.chunks:
             values = TypedCells(patch.kind, *new).to_list()
@@ -149,21 +151,26 @@ class ListCells(Cells):
         return len(self._values)
 
     def get(self, index: int) -> Any:
+        """The element of the list."""
         return self._values[index]
 
     def put(self, index: int, value: Any) -> Cells:
+        """Change the element; ``typed`` then has one change less to wait for."""
         self._values[index] = value
         self._wait -= 1
         return self
 
     @property
     def is_full(self) -> bool:
+        """Look for an empty cell."""
         return EMPTY not in self._values
 
     def to_list(self) -> list[Any]:
+        """A copy of the list."""
         return list(self._values)
 
     def typed(self) -> TypedCells | None:
+        """Convert the list, if all its values have the same type."""
         if self._wait > 0:
             return None
         self._wait = len(self._values)
@@ -198,12 +205,14 @@ class TypedCells(Cells):
         return len(self.values)
 
     def get(self, index: int) -> Any:
+        """The value, converted to a Python one."""
         state = self.states[index]
         if state == IS_VALUE:
             return self.values[index].item()
         return None if state == IS_NONE else EMPTY
 
     def put(self, index: int, value: Any) -> Cells:
+        """Change the cell; a value of another type needs a list."""
         if value is None:
             self.states[index] = IS_NONE
         elif kind_of(value) is self.kind:
@@ -214,6 +223,7 @@ class TypedCells(Cells):
         return self
 
     def to_list(self) -> list[Any]:
+        """Convert all the values at once, then add ``None`` and the empty cells."""
         values: list[Any] = self.values.tolist()
         for index in np.flatnonzero(self.states != IS_VALUE).tolist():
             values[index] = self.get(index)
@@ -221,12 +231,15 @@ class TypedCells(Cells):
 
     @property
     def is_full(self) -> bool:
+        """Look at the states of all the cells."""
         return bool(self.states.all())  # IS_EMPTY is 0
 
     def typed(self) -> TypedCells | None:
+        """The cells themselves."""
         return self
 
     def _patch(self, patch: Patch) -> Cells:
+        """Change the cells all at once, if the new values have the same type."""
         if patch.kind is not self.kind:
             return super()._patch(patch)
         for indices, values, states in patch.chunks:
@@ -248,18 +261,23 @@ class BlankCells(Cells):
 
     @property
     def is_blank(self) -> bool:
+        """Always true."""
         return True
 
     def get(self, index: int) -> Any:
+        """Every cell is empty."""
         return EMPTY
 
     def put(self, index: int, value: Any) -> Cells:
+        """The cells become a list: a single value does not set their type."""
         return ListCells([EMPTY] * self._size).put(index, value)
 
     def typed(self) -> TypedCells | None:
+        """Not possible: there is no type yet."""
         return None
 
     def _patch(self, patch: Patch) -> Cells:
+        """The new values set the type of the cells."""
         return TypedCells(patch.kind, np.zeros(self._size, patch.kind.dtype),
                           np.zeros(self._size, np.uint8)).patch(patch)
 
@@ -281,16 +299,20 @@ class AxisCells(Cells):
         return self._size
 
     def get(self, index: int) -> Any:
+        """Compute the index of this PE."""
         return self.values[index // self.period % len(self.values)]
 
     def put(self, index: int, value: Any) -> Cells:
+        """The cells become a list, because they can no longer be computed."""
         return ListCells(self.to_list()).put(index, value)
 
     @property
     def is_full(self) -> bool:
+        """Always true."""
         return True
 
     def typed(self) -> TypedCells | None:
+        """Compute all the indices."""
         if not fits(self.values):
             return None
         turns = np.arange(self._size) // self.period % len(self.values)

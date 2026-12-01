@@ -58,14 +58,17 @@ class SimulatedPRAM(PRAM):
         self._observers = (self.statistics, *observers)
 
     def _allocate(self, array: PramArray, data: np.ndarray) -> None:
+        """Copy the data and tell the observers about the new array."""
         array.storage = data.copy()
         for observer in self._observers:
             observer.array_created(array)
 
     def _read(self, array: PramArray) -> np.ndarray:
+        """Return a copy of the array; this costs no step."""
         return np.array(array.storage)
 
     def _execute(self, nb_pe: int, step: Step, arguments: tuple[Any, ...]) -> None:
+        """Run the PEs one by one, then check all their accesses and write."""
         log = StepLog(self.steps, getattr(step, "__name__", "instruction"), nb_pe)
         for observer in self._observers:
             observer.step_started(log)
@@ -96,6 +99,7 @@ class SimulatedPRAM(PRAM):
                     raise
 
     def _report_failure(self, log: StepLog, culprits: tuple[int, ...]) -> None:
+        """Tell the observers which PEs caused the error."""
         failure = Failure(log.number, log.instruction, culprits)
         for observer in self._observers:
             observer.step_failed(log, failure)

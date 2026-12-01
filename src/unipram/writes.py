@@ -71,9 +71,11 @@ class ArbitraryWrite(WritePolicy):
         self._random = None if seed is None else Random(seed)
 
     def rule[T](self, rules: WriteRules[T]) -> T:
+        """Choose the first PE, or a custom rule if the choice is random."""
         return rules.first() if self._random is None else rules.custom()
 
     def resolve(self, values: Sequence[Any]) -> Any:
+        """Keep the first value, or a random one if there is a seed."""
         return values[0] if self._random is None else self._random.choice(values)
 
 
@@ -81,9 +83,11 @@ class ConsistentWrite(WritePolicy):
     """All the values must be the same."""
 
     def rule[T](self, rules: WriteRules[T]) -> T:
+        """Ask for equal values."""
         return rules.same()
 
     def resolve(self, values: Sequence[Any]) -> Any:
+        """Return the common value, or refuse different values."""
         if any(value != values[0] for value in values[1:]):
             listed = ", ".join(str(value) for value in values[:8])
             raise WriteConflict(f"consistent mode violated, different values: {listed}"
@@ -102,7 +106,9 @@ class MergeWrite(WritePolicy):
         self.operator = operator
 
     def rule[T](self, rules: WriteRules[T]) -> T:
+        """Ask for a merge with the operator."""
         return rules.merged(self.operator)
 
     def resolve(self, values: Sequence[Any]) -> Any:
+        """Merge the values in the order of the PEs."""
         return reduce(self.operator, values)

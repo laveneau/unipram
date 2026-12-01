@@ -32,13 +32,16 @@ class StepPrinter(LanguageObserver):
         self._max_pe = max_pe
 
     def step_finished(self, report: StepReport) -> None:
+        """Show the step, then pause if needed."""
         self._show(report, report.processors, "")
         self._pausing = self._pausing and self._pause()
 
     def step_failed(self, report: StepReport, culprits: Sequence[PeNumber]) -> None:
+        """Show the step, with only the PEs that caused the error."""
         self._show(report, culprits, "  <- ERROR during this step")
 
     def _show(self, report: StepReport, processors: Sequence[PeNumber], note: str) -> None:
+        """Show the line, the accesses of some PEs and the arrays used by the step."""
         who = counted(len(report.processors), "PE") if report.parallel else "sequential"
         self._say(f"step {report.number}, {report.line}, {who}: "
                   f"{report.line.text}{note}")
@@ -53,6 +56,7 @@ class StepPrinter(LanguageObserver):
                 self._say(f"    {line}")
 
     def _describe(self, report: StepReport, pe: PeNumber) -> str:
+        """Describe what a PE reads and writes."""
         writes = report.writes.get(pe, {})
         parts = [
             _accesses("reads ", report.reads.get(pe, {})),
@@ -68,6 +72,7 @@ class StepPrinter(LanguageObserver):
 
 
 def _accesses(verb: str, values: Mapping[Cell, Any]) -> str:
+    """List the cells and their values, after the verb; empty if there are none."""
     listed = ", ".join(f"{cell} = {text_of(value)}" for cell, value in values.items())
     return verb + listed if listed else ""
 

@@ -41,6 +41,7 @@ __all__ = ["Allocate", "Assign", "Binary", "Block", "Call", "Choice", "Constant"
 # ---- expressions: evaluated by a PE, during a step ------------------------------------------
 
 def _names(*expressions: Expression) -> frozenset[str]:
+    """All the names used by these expressions."""
     return frozenset().union(*(expression.names for expression in expressions))
 
 
@@ -104,105 +105,139 @@ class Target(Expression):
 
 @dataclass(frozen=True)
 class Constant(Expression):
+    """A number, a boolean or ``None``."""
+
     value: Any
 
     @property
     def names(self) -> frozenset[str]:
+        """A constant uses no name."""
         return _names()
 
     def evaluate(self, scope: Scope) -> Any:
+        """The constant itself."""
         return self.value
 
     def lower(self, code: Code) -> Value:
+        """Write the constant in the compiled code."""
         return code.constant(self.value)
 
 
 @dataclass(frozen=True)
 class Name(Target):
+    """A name: a variable, an array or a function."""
+
     @property
     def names(self) -> frozenset[str]:
+        """Only this name."""
         return frozenset({self.name})
 
     def evaluate(self, scope: Scope) -> Any:
+        """Read the variable."""
         return scope.value(self.name)
 
     def argument(self, scope: Scope) -> Passable:
+        """A copy of the variable, or the array (or function) itself."""
         return scope.argument(self.name)
 
     def size(self, scope: Scope) -> int:
+        """The size of this array."""
         return scope.size(self.name)
 
     def cell(self, scope: Scope) -> Cell:
+        """The cell of the variable, created if needed."""
         return scope.target(self.name)
 
     def bind(self, scope: Scope, found: Symbol) -> None:
+        """The name now refers to the array."""
         scope.bind(self.name, found)
 
     def lower(self, code: Code) -> Value:
+        """Read the variable, in compiled code."""
         return code.operand(self.name).load(code, self.name)
 
     def length(self, code: Code) -> Value:
+        """The size of this array, in compiled code."""
         return code.operand(self.name).length(code, self.name)
 
     def assign(self, code: Code, value: Value) -> None:
+        """Change the variable, in compiled code."""
         code.operand(self.name).assign(code, self.name, value)
 
 
 @dataclass(frozen=True)
 class Element(Target):
+    """A cell of an array: ``name[index]``."""
+
     index: Expression
 
     @property
     def names(self) -> frozenset[str]:
+        """The array, and the names used by the index."""
         return _names(self.index) | {self.name}
 
     def evaluate(self, scope: Scope) -> Any:
+        """Read the cell."""
         return scope.read(self.cell(scope))
 
     def cell(self, scope: Scope) -> Cell:
+        """Evaluate the index, then find the cell."""
         return scope.element(self.name, self.index.evaluate(scope))
 
     def bind(self, scope: Scope, found: Symbol) -> None:
+        """Refused: a cell only contains a value."""
         raise LookupError(f"{found.describe()}: a cell cannot contain it")
 
     def lower(self, code: Code) -> Value:
+        """Read the cell, in compiled code."""
         return code.operand(self.name).element(code, self.name, self.index.lower(code))
 
     def assign(self, code: Code, value: Value) -> None:
+        """Change the cell, in compiled code."""
         index = self.index.lower(code)
         code.operand(self.name).assign_element(code, self.name, index, value)
 
 
 @dataclass(frozen=True)
 class Unary(Expression):
+    """An operator with one operand, for example ``-x``."""
+
     operator: Callable[[Any], Any]
     operand: Expression
 
     @property
     def names(self) -> frozenset[str]:
+        """The names used by the operand."""
         return _names(self.operand)
 
     def evaluate(self, scope: Scope) -> Any:
+        """Apply the operator to the value of the operand."""
         return self.operator(self.operand.evaluate(scope))
 
     def lower(self, code: Code) -> Value:
+        """Compute the operand, then the result, in compiled code."""
         return calculate(code, self.operator, self.operand.lower(code))
 
 
 @dataclass(frozen=True)
 class Binary(Expression):
+    """An operator with two operands, or a comparison of two values."""
+
     operator: Callable[[Any, Any], Any]
     left: Expression
     right: Expression
 
     @property
     def names(self) -> frozenset[str]:
+        """The names used by both operands."""
         return _names(self.left, self.right)
 
     def evaluate(self, scope: Scope) -> Any:
+        """Apply the operator to both values, the left one first."""
         return self.operator(self.left.evaluate(scope), self.right.evaluate(scope))
 
     def lower(self, code: Code) -> Value:
+        """Compute both operands, then the result, in compiled code."""
         return calculate(code, self.operator, self.left.lower(code), self.right.lower(code))
 
 
@@ -215,9 +250,11 @@ class Lazy(Expression):
 
     @property
     def names(self) -> frozenset[str]:
+        """The names used by all the operands, even those that are not evaluated."""
         return _names(*self.operands)
 
     def evaluate(self, scope: Scope) -> Any:
+        """Evaluate the operands until one gives the answer, and return its value."""
         value: Any = self.goes_on
         for operand in self.operands:
             value = operand.evaluate(scope)
@@ -226,6 +263,8 @@ class Lazy(Expression):
         return value
 
     def lower(self, code: Code) -> Value:
+        """Compute each operand only if the previous ones do not give the answer."""
+
         def then(value: Value, operand: Expression) -> Value:
             branches = (lambda: operand.lower(code)), (lambda: value)
             return code.choose(code.truth(value), *branches[::1 if self.goes_on else -1])
@@ -234,6 +273,7 @@ class Lazy(Expression):
         return reduce(then, others, first.lower(code))
 
     def truth(self, code: Code) -> str:
+        """The same tests, but only true or false is kept: the types can differ."""
         first, *others = self.operands
         result = code.let(first.truth(code))
         for operand in others:
@@ -252,16 +292,20 @@ class Choice(Expression):
 
     @property
     def names(self) -> frozenset[str]:
+        """The names used by the test and by both values."""
         return _names(self.test, self.yes, self.no)
 
     def evaluate(self, scope: Scope) -> Any:
+        """Evaluate the test, then only the chosen value."""
         return (self.yes if self.test.evaluate(scope) else self.no).evaluate(scope)
 
     def lower(self, code: Code) -> Value:
+        """Compute only the chosen value; both must have the same type."""
         return code.choose(self.test.truth(code), lambda: self.yes.lower(code),
                            lambda: self.no.lower(code))
 
     def truth(self, code: Code) -> str:
+        """The same choice, but only true or false is kept: the types can differ."""
         result = code.fresh()
         for header, branch in ((f"if {self.test.truth(code)}:", self.yes), ("else:", self.no)):
             with code.block(header):
@@ -278,12 +322,15 @@ class Call(Expression):
 
     @property
     def names(self) -> frozenset[str]:
+        """The function, and the names used by the arguments."""
         return _names(*self.arguments) | {self.function}
 
     def evaluate(self, scope: Scope) -> Any:
+        """Find the function, which then evaluates its arguments."""
         return scope.function(self.function).call(scope, self.arguments)
 
     def lower(self, code: Code) -> Value:
+        """Call the function, in compiled code."""
         return code.operand(self.function).call(code, self.function, self.arguments)
 
 
@@ -298,10 +345,12 @@ class Assignment(Action):
         self._value = value
 
     def act(self, scope: Scope) -> None:
+        """Compute the value, then write it."""
         value = self._value.evaluate(scope)
         scope.write(self._cell.cell(scope), value)
 
     def lower(self, code: Code) -> None:
+        """Do the same, in compiled code."""
         self._cell.assign(code, self._value.lower(code))
 
 
@@ -313,9 +362,11 @@ class Question(Action):
         self._test = test
 
     def act(self, scope: Scope) -> None:
+        """Evaluate the test, then record the answer."""
         scope.answer(self._test.evaluate(scope))
 
     def lower(self, code: Code) -> None:
+        """Do the same, in compiled code."""
         code.answer(self._test.truth(code))
 
 
@@ -327,6 +378,7 @@ class Interval(Action):
         self._bounds = bounds
 
     def act(self, scope: Scope) -> range:
+        """The ``range`` of this PE; its bounds must be integers."""
         bounds = [bound.evaluate(scope) for bound in self._bounds]
         shown = f"range({', '.join(map(str, bounds))})"
         try:
@@ -338,6 +390,7 @@ class Interval(Action):
             raise LookupError(f"{shown}: the step cannot be zero") from None
 
     def lower(self, code: Code) -> None:
+        """Compute the start, stop and step of each PE."""
         bounds = [code.integer(bound.lower(code)) for bound in self._bounds]
         if len(bounds) == 1:
             bounds.insert(0, "0")
@@ -348,6 +401,8 @@ class Interval(Action):
 
 @dataclass(frozen=True)
 class Statement(ABC):
+    """A statement, which all the active PEs run together."""
+
     line: SourceLine
 
     @property
@@ -368,9 +423,11 @@ class Block:
 
     @property
     def is_empty(self) -> bool:
+        """True if all its statements are empty."""
         return all(statement.is_empty for statement in self.statements)
 
     def execute(self, machine: Machine, team: Team) -> None:
+        """Run the statements one after another, unless no PE is active."""
         if not team.members:
             return
         for statement in self.statements:
@@ -386,22 +443,28 @@ class Pass(Statement):
 
     @property
     def is_empty(self) -> bool:
+        """Always true."""
         return True
 
     def execute(self, machine: Machine, team: Team) -> None:
+        """Do nothing: this is not a step."""
         pass
 
 
 @dataclass(frozen=True)
 class Assign(Statement):
+    """``target = value``: one step."""
+
     target: Target
     value: Expression
 
     @cached_property
     def _action(self) -> Action:
+        """What each PE does during the step."""
         return Assignment(self.target, self.value)
 
     def execute(self, machine: Machine, team: Team) -> None:
+        """Do the step."""
         machine.step(self.line, team, self._action)
 
 
@@ -415,9 +478,11 @@ class If(Statement):
 
     @cached_property
     def _action(self) -> Action:
+        """The test of each PE."""
         return Question(self.test)
 
     def execute(self, machine: Machine, team: Team) -> None:
+        """Do the step of the test, then run one branch after the other."""
         split = machine.step(self.line, team, self._action)
         self.yes.execute(machine, team.only(split.yes))
         self.no.execute(machine, team.only(split.no))
@@ -432,9 +497,11 @@ class While(Statement):
 
     @cached_property
     def _action(self) -> Action:
+        """The test of each PE."""
         return Question(self.test)
 
     def execute(self, machine: Machine, team: Team) -> None:
+        """A PE stops when its test is false; the others go on, one step per test."""
         while team.members:
             team = team.only(machine.step(self.line, team, self._action).yes)
             self.body.execute(machine, team)
@@ -449,6 +516,7 @@ class Repeat(Statement):
     body: Block
 
     def execute(self, machine: Machine, team: Team) -> None:
+        """Run the body once per turn; a PE stops when its ``range`` is finished."""
         for members in machine.turns(self.line, team, self.values).play(self.variable):
             machine.turn(self.line)
             self.body.execute(machine, team.only(members))
@@ -463,6 +531,7 @@ class Parallel(Statement):
     body: Block
 
     def execute(self, machine: Machine, team: Team) -> None:
+        """Create the PEs, run the body, then forget the private names."""
         ranges = [machine.evaluate_once(self.line, team, values.act) for values in self.ranges]
         names = PrivateNames(dict(zip(self.variables, ranges, strict=True)), team.names)
         if names.size > MAX_PROCESSORS:
@@ -483,6 +552,7 @@ class Allocate(Statement):
     value: Expression
 
     def execute(self, machine: Machine, team: Team) -> None:
+        """Create the array of each PE: this is not a step."""
         names = team.names
         contents = machine.evaluate(self.line, team, self._content)
         if sum(size for _, (size, _) in contents) > MAX_CELLS:
@@ -519,6 +589,7 @@ class Return(Statement):
     value: Expression
 
     def execute(self, machine: Machine, team: Team) -> None:
+        """Stop the procedure; its caller receives the result."""
         raise ReturnSignal(machine.evaluate_once(self.line, team, self.value.argument))
 
 
@@ -535,6 +606,7 @@ class Launch(Statement):
         return Assign(self.line, self.target, self.call) if self.target else None
 
     def execute(self, machine: Machine, team: Team) -> None:
+        """Find the function and let it decide how to run the call."""
         try:
             function = team.names.function(self.call.function, next(iter(team.members)))
         except LookupError as error:
@@ -552,10 +624,12 @@ class _Result:
     team: Team
 
     def bind(self, found: Symbol) -> None:
+        """The target now refers to the array or the function."""
         self.machine.evaluate_once(self.line, self.team,
                                    lambda scope: self.target.bind(scope, found))
 
     def assign(self, value: Any) -> None:
+        """Assign the value to the target, as in an ordinary line."""
         Assign(self.line, self.target, Constant(value)).execute(self.machine, self.team)
 
 
@@ -566,12 +640,15 @@ class Function(Symbol):
         self.name = name
 
     def describe(self) -> str:
+        """"f is a function"."""
         return f"{self.name} is a function"
 
     def target(self) -> Cell:
+        """Refused: a function cannot be replaced by a value."""
         raise LookupError(f"{self.describe()}: choose another name")
 
     def function(self, name: str) -> Function:
+        """The function itself."""
         return self
 
     @abstractmethod
@@ -591,16 +668,19 @@ class Operation(Function):
         self._function = function
 
     def call(self, scope: Scope, arguments: Sequence[Expression]) -> Any:
+        """Evaluate the arguments, then compute the result."""
         return accepted(self._function(*(argument.evaluate(scope)
                                          for argument in arguments)))
 
     def launch(self, statement: Launch, machine: Machine, team: Team) -> None:
+        """An ordinary assignment; without one, the result would be lost."""
         if statement.assign is None:
             raise PramRuntimeError(statement.line,
                                    f"the result of {self.name} is not used")
         statement.assign.execute(machine, team)
 
     def operand(self, written: bool) -> Operand:
+        """A computation."""
         return FunctionOperand(self._function)
 
 
@@ -611,11 +691,13 @@ class Length(Operation):
         super().__init__("len", len)
 
     def call(self, scope: Scope, arguments: Sequence[Expression]) -> Any:
+        """The size of the array, which must be the only argument."""
         if len(arguments) != 1:
             raise LookupError("len expects an array: len(T)")
         return arguments[0].size(scope)
 
     def operand(self, written: bool) -> Operand:
+        """``len`` itself."""
         return LengthOperand()
 
 
@@ -638,10 +720,12 @@ class Procedure(Function):
         return self._body.is_empty
 
     def call(self, scope: Scope, arguments: Sequence[Expression]) -> Any:
+        """Refused: an expression cannot call a procedure."""
         raise LookupError(f"{self.name} is a procedure: call it alone, on its own line, "
                           "in the sequential part")
 
     def launch(self, statement: Launch, machine: Machine, team: Team) -> None:
+        """Run the procedure with its arguments, then give its result to the target."""
         line, target = statement.line, statement.target
         if team.names.parallel:
             raise PramRuntimeError(line, f"{self.name} is a procedure: a PE cannot "

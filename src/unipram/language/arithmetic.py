@@ -61,14 +61,18 @@ def _numbers(code: Code, left: Value, right: Value) -> tuple[Kind, str, str]:
 
 
 def _real(code: Code, value: Value) -> str:
+    """The value as a real number."""
     return value.text if value.kind is REAL else code.converted(value, REAL).text
 
 
 def _integers(code: Code, left: Value, right: Value) -> tuple[str, str]:
+    """Both values as integers."""
     return code.integer(left), code.integer(right)
 
 
 def _sum(symbol: str, too_big: str) -> Callable[..., Value]:
+    """The rule of ``+`` or ``-``; ``too_big`` is the test that finds an overflow."""
+
     def rule(code: Code, left: Value, right: Value) -> Value:
         kind, a, b = _numbers(code, left, right)
         if kind is INT:
@@ -78,6 +82,7 @@ def _sum(symbol: str, too_big: str) -> Callable[..., Value]:
 
 
 def _multiply(code: Code, left: Value, right: Value) -> Value:
+    """``*``: refused if the integer result may be too large."""
     kind, a, b = _numbers(code, left, right)
     if kind is INT:
         code.refuse(f"abs(np.float64({a}) * np.float64({b})) >= {SAFE}")
@@ -85,6 +90,7 @@ def _multiply(code: Code, left: Value, right: Value) -> Value:
 
 
 def _divide(code: Code, left: Value, right: Value) -> Value:
+    """``/``: refused for zero, and for integers that a real number cannot hold exactly."""
     a, b = code.number(left), code.number(right)
     code.refuse(f"{b.text} == 0")
     if a.kind is b.kind is INT:
@@ -94,6 +100,8 @@ def _divide(code: Code, left: Value, right: Value) -> Value:
 
 
 def _euclidean(symbol: str) -> Callable[..., Value]:
+    """The rule of ``//`` or ``%``, between integers."""
+
     def rule(code: Code, left: Value, right: Value) -> Value:
         a, b = _integers(code, left, right)
         code.refuse(f"{b} == 0 or ({b} == -1 and {a} == MIN)")
@@ -102,24 +110,29 @@ def _euclidean(symbol: str) -> Callable[..., Value]:
 
 
 def _power(code: Code, left: Value, right: Value) -> Value:
+    """``**``, between integers."""
     a, b = _integers(code, left, right)
     code.refuse(f"{b} < 0 or {b} > 62 or abs(np.float64({a})) ** {b} >= {SAFE}")
     return Value(INT, code.let(f"{a} ** {b}"))
 
 
 def _left_shift(code: Code, left: Value, right: Value) -> Value:
+    """``<<``: refused if bits would be lost."""
     a, b = _integers(code, left, right)
     code.refuse(f"{b} < 0 or {b} > 62 or (({a} << {b}) >> {b}) != {a}")
     return Value(INT, code.let(f"{a} << {b}"))
 
 
 def _right_shift(code: Code, left: Value, right: Value) -> Value:
+    """``>>``: a shift of more than 63 bits gives the same result as 63."""
     a, b = _integers(code, left, right)
     code.refuse(f"{b} < 0")
     return Value(INT, code.let(f"{a} >> min({b}, 63)"))
 
 
 def _bits(symbol: str, logical: str) -> Callable[..., Value]:
+    """The rule of a bitwise operator; between booleans, the result is a boolean."""
+
     def rule(code: Code, left: Value, right: Value) -> Value:
         if left.kind is right.kind is BOOL:
             a, b = code.solid(left).text, code.solid(right).text
@@ -130,6 +143,7 @@ def _bits(symbol: str, logical: str) -> Callable[..., Value]:
 
 
 def _negate(code: Code, operand: Value) -> Value:
+    """``-``: the smallest integer has no opposite."""
     value = code.number(operand)
     if value.kind is INT:
         code.refuse(f"{value.text} == MIN")
@@ -137,6 +151,7 @@ def _negate(code: Code, operand: Value) -> Value:
 
 
 def _absolute(code: Code, operand: Value) -> Value:
+    """``abs``: refused for the smallest integer."""
     value = code.number(operand)
     if value.kind is INT:
         code.refuse(f"{value.text} == MIN")
@@ -144,6 +159,7 @@ def _absolute(code: Code, operand: Value) -> Value:
 
 
 def _invert(code: Code, operand: Value) -> Value:
+    """``~``, for an integer."""
     if operand.kind is BOOL:  # refused, or deprecated by Python, which shows a warning
         raise UnsupportedError("~ of a boolean")
     return Value(INT, code.let(f"-1 - {code.integer(operand)}"))
@@ -174,6 +190,8 @@ def _compare(code: Code, symbol: str, left: Value, right: Value) -> str:
 
 
 def _order(symbol: str) -> Callable[..., Value]:
+    """The rule of ``<``, ``<=``, ``>`` or ``>=``."""
+
     def rule(code: Code, left: Value, right: Value) -> Value:
         return Value(BOOL, code.let(_compare(code, symbol, code.solid(left),
                                              code.solid(right))))
@@ -197,6 +215,8 @@ def _is_none(code: Code, left: Value, right: Value) -> str:
 
 
 def _answer(test: Callable[..., str], negated: bool = False) -> Callable[..., Value]:
+    """The rule of a test, possibly negated: the result is a boolean."""
+
     def rule(code: Code, *values: Value) -> Value:
         text = test(code, *values)
         return Value(BOOL, code.let(f"not {text}" if negated else text))

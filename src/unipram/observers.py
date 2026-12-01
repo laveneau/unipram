@@ -60,6 +60,7 @@ class StepStatistics(Statistics, StepObserver):
     """Measure the concurrency and the accesses of each step."""
 
     def step_finished(self, log: StepLog) -> None:
+        """Add the statistics of the step."""
         self.history.append(StepStats.measure(
             [*map(len, log.readers().values())],
             [*map(len, log.written_values().values())],
@@ -104,15 +105,19 @@ class TraceRecorder(StepObserver):
         self._labels[array] = label
 
     def step_started(self, log: StepLog) -> None:
+        """Record the arrays as they are before the step."""
         self.records.append(StepRecord(log, dict(self._labels), self._snapshot()))
 
     def step_finished(self, log: StepLog) -> None:
+        """Record the arrays as they are after the step."""
         self.records[-1].after = self._snapshot()
 
     def step_failed(self, log: StepLog, failure: Failure) -> None:
+        """Record the PEs that caused the error."""
         self.records[-1].culprits = failure.culprits
 
     def _snapshot(self) -> dict[str, np.ndarray]:
+        """Copy all the labelled arrays."""
         return {label: array.machine.read(array) for array, label in self._labels.items()}
 
 
@@ -128,4 +133,5 @@ class FailureRecorder(StepObserver):
         self.failure: Failure | None = None
 
     def step_failed(self, log: StepLog, failure: Failure) -> None:
+        """Keep the failure."""
         self.failure = failure

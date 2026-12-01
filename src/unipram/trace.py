@@ -37,6 +37,7 @@ class NoTrace(Viewer):
     """Shows nothing (the null object pattern)."""
 
     def show(self, records: Sequence[StepRecord]) -> None:
+        """Show nothing."""
         pass
 
 
@@ -60,6 +61,7 @@ class TraceView(Viewer):
         self.max_pe = max_pe
 
     def show(self, records: Sequence[StepRecord]) -> None:
+        """Show the steps, with a pause between them until ``pause`` returns ``False``."""
         pausing = True
         for number, record in enumerate(records, start=1):
             self._show_step(record)
@@ -67,6 +69,7 @@ class TraceView(Viewer):
                 pausing = self.pause()
 
     def _show_step(self, record: StepRecord) -> None:
+        """Show the accesses of some PEs, then the arrays used by the step."""
         log = record.log
         self.say(f"\tstep {log.number}: {log.instruction}, {counted(log.processors, 'PE')}"
                  + ("" if record.after is not None else "  <- ERROR during this step"))
@@ -85,6 +88,7 @@ class TraceView(Viewer):
         return shorten(range(processors), self.max_pe)
 
     def _describe(self, record: StepRecord, pe: int) -> str:
+        """Describe what a PE reads and writes."""
         parts = []
         for verb, accesses in (("reads", record.log.reads), ("writes", record.log.writes)):
             mine = [_describe_access(record, access) for access in accesses if access.pe == pe]
@@ -94,6 +98,7 @@ class TraceView(Viewer):
         return f"PE {pe}: {'; '.join(parts) or 'no memory access'}"
 
     def _table(self, label: str, record: StepRecord) -> list[str]:
+        """Return the lines of an array: before the step, then after it."""
         written = {access.cell.index for access in record.log.writes
                    if record.labels[access.cell.array] == label}
         after = None if record.after is None else record.after[label]
@@ -101,5 +106,6 @@ class TraceView(Viewer):
 
 
 def _describe_access(record: StepRecord, access: Access) -> str:
+    """Describe the cell and its value."""
     label = record.labels[access.cell.array]
     return f"{label}[{access.cell.index}] = {text_of(access.value)}"

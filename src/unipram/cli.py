@@ -34,6 +34,7 @@ _OPERATIONS: dict[str, Callable[[Any, Any], Any]] = {
 
 
 def _merge(function: Callable[[Any, Any], Any], seed: int | None) -> WritePolicy:
+    """Build the merge mode; it does not use the seed."""
     return MergeWrite(function)
 
 
@@ -76,6 +77,7 @@ def _drop_output() -> None:
 
 
 def _interruptible(parser: argparse.ArgumentParser, options: argparse.Namespace) -> int:
+    """Run the command; Ctrl+C stops it without a traceback."""
     try:
         return _run(parser, options)
     except KeyboardInterrupt:
@@ -84,6 +86,7 @@ def _interruptible(parser: argparse.ArgumentParser, options: argparse.Namespace)
 
 
 def _run(parser: argparse.ArgumentParser, options: argparse.Namespace) -> int:
+    """Run the algorithm, print its result and return the exit code."""
     statistics = [LanguageStatistics()] if options.stats else []
     try:
         algorithm = _read(parser, options.algorithm)
@@ -106,6 +109,7 @@ def _run(parser: argparse.ArgumentParser, options: argparse.Namespace) -> int:
 
 
 def _read(parser: argparse.ArgumentParser, path: Path) -> Algorithm:
+    """Read the algorithm; an unreadable file is a usage error."""
     try:
         return Algorithm.read(path)
     except (OSError, UnicodeDecodeError) as error:
@@ -113,6 +117,7 @@ def _read(parser: argparse.ArgumentParser, path: Path) -> Algorithm:
 
 
 def _parser() -> argparse.ArgumentParser:
+    """Describe the arguments and options of the command."""
     parser = argparse.ArgumentParser(
         prog="unipram", description="Run a PRAM algorithm and check every step.")
     parser.add_argument("algorithm", type=Path, metavar="file",
@@ -138,6 +143,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _positive(text: str) -> int:
+    """Convert an option to an integer greater than 0."""
     try:
         value = int(text)
     except ValueError:
@@ -148,6 +154,7 @@ def _positive(text: str) -> int:
 
 
 def _argument(text: str) -> Any:
+    """Convert an argument of the algorithm: an operation, a file or a value."""
     if text in _OPERATIONS:
         return _OPERATIONS[text]
     if text.endswith(".pram"):
@@ -163,6 +170,7 @@ def _argument(text: str) -> Any:
 
 
 def _observers(options: argparse.Namespace) -> list[LanguageObserver]:
+    """Choose the observer that shows the steps, if one was requested."""
     if options.step:
         return [StepPrinter(pause=wait_for_enter)]
     return [StepPrinter()] if options.trace else []

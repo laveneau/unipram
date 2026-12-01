@@ -58,6 +58,7 @@ class CellTable:
         return lines + ([f"({hidden} other changed cells)"] if hidden else [])
 
     def _chosen_cells(self, size: int) -> list[int | None]:
+        """Return the indices to show; ``None`` stands for the hidden ones."""
         if size <= self.max_cells:
             return list(range(size))
         half = self.max_cells // 2
@@ -66,5 +67,6 @@ class CellTable:
 
 def _cells(values: Sequence[Any] | np.ndarray, indices: list[int | None],
            marked: set[int]) -> list[str]:
+    """Format the chosen cells, with the marked ones in brackets."""
     return [".." if i is None else f"[{text_of(values[i])}]" if i in marked
             else f" {text_of(values[i])} " for i in indices]

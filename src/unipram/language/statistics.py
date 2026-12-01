@@ -19,6 +19,7 @@ class LanguageStatistics(Statistics, LanguageObserver):
     """
 
     def step_finished(self, report: StepReport) -> None:
+        """Count the accesses to the shared memory during the step."""
         readers: Counter[Cell] = Counter()
         writers: Counter[Cell] = Counter()
         accesses: Counter[PeNumber] = Counter()

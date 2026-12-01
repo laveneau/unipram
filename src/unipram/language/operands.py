@@ -38,9 +38,11 @@ class FunctionOperand(Operand):
 
     @property
     def key(self) -> Hashable:
+        """The code depends on the function."""
         return self._function
 
     def call(self, code: Code, name: str, arguments: Sequence[Argument]) -> Value:
+        """Compute the arguments, then the result."""
         return calculate(code, self._function, *(argument.lower(code) for argument in arguments))
 
 
@@ -49,9 +51,11 @@ class LengthOperand(Operand):
 
     @property
     def key(self) -> Hashable:
+        """The code is always the same."""
         return LengthOperand
 
     def call(self, code: Code, name: str, arguments: Sequence[Argument]) -> Value:
+        """The size of the array, which must be the only argument."""
         if len(arguments) != 1:
             raise UnsupportedError(name)
         return arguments[0].length(code)
@@ -68,9 +72,11 @@ class BroadcastOperand(Operand):
 
     @property
     def key(self) -> Hashable:
+        """The code depends on the type of the value, not on the value."""
         return BroadcastOperand, self._kind
 
     def load(self, code: Code, name: str) -> Value:
+        """``None``, or a parameter of the code."""
         if self._kind is None:
             return code.constant(None)
         return Value(self._kind, code.parameter(name, "value", lambda own: own.value))
@@ -87,9 +93,11 @@ class AxisOperand(Operand):
 
     @property
     def key(self) -> Hashable:
+        """The code is always the same: the bounds are parameters."""
         return AxisOperand
 
     def load(self, code: Code, name: str) -> Value:
+        """Compute the index from the position ``pe``."""
         period = code.parameter(name, "period", lambda axis: axis.period)
         size = code.parameter(name, "size", lambda axis: len(axis.values))
         start = code.parameter(name, "start", lambda axis: axis.values.start)
@@ -111,10 +119,12 @@ class StoredOperand(Operand):
 
     @property
     def cells(self) -> Cells:
+        """The current cells."""
         return self.memory.cells
 
     @property
     def key(self) -> Hashable:
+        """The code depends on the type of the values."""
         return type(self), self._kind
 
     @abstractmethod
@@ -147,14 +157,17 @@ class PrivateVariable(StoredOperand):
         self._pending: TypedCells | None = None
 
     def load(self, code: Code, name: str) -> Value:
+        """Read the cell of the PE."""
         return self._read(code, name, "pe")
 
     def assign(self, code: Code, name: str, value: Value) -> None:
+        """Prepare the new value of the PE."""
         prepared, new = self._prepare(code, name, value)
         code.line(f"{prepared.text}[pe] = {new.text}")
         code.line(f"{prepared.state}[pe] = {new.state}")
 
     def pending(self, kind: Kind) -> TypedCells:
+        """New cells, as many as there are PEs."""
         if self._pending is None:
             size = len(self.cells)
             self._pending = TypedCells(kind, np.empty(size, kind.dtype),
@@ -163,6 +176,7 @@ class PrivateVariable(StoredOperand):
 
     def commit(self, kind: Kind, written: int, positions: Iterable[np.ndarray],
                everyone: bool) -> None:
+        """Change the cells of the active PEs."""
         new = self.pending(kind)
         whole = (new.values, new.states) if everyone else None
         self.memory.patch(Patch(kind, ((pes, new.values[pes], new.states[pes])
@@ -174,17 +188,21 @@ class SharedOperand(StoredOperand):
 
     @property
     def ledger(self) -> Ledger:
+        """The accesses to these cells."""
         return self.memory.ledger
 
     @property
     def key(self) -> Hashable:
+        """The code also depends on whether reads are counted."""
         return super().key, self.memory.counted
 
     def pending(self, kind: Kind) -> TypedCells:
+        """The cells prepared by the ledger."""
         return self.ledger.pending(kind)
 
     def commit(self, kind: Kind, written: int, positions: Iterable[np.ndarray],
                everyone: bool) -> None:
+        """Change the written cells, or replace them all if they are all written."""
         if written == len(self.cells):
             new = self.ledger.release(kind)
             self.memory.patch(Patch(kind, (), (new.values, new.states)))
@@ -199,6 +217,7 @@ class SharedOperand(StoredOperand):
         return self._read(code, name, cell)
 
     def _write(self, code: Code, name: str, cell: str, value: Value) -> None:
+        """Prepare the new value; the write rule handles a cell already written."""
         prepared, new = self._prepare(code, name, value)
         writers = code.parameter(name, "writers", lambda own: own.ledger.writers)
         written = code.parameter(name, "written", lambda own: own.ledger.written)
@@ -218,9 +237,11 @@ class SharedVariable(SharedOperand):
     """A shared variable: a single cell."""
 
     def load(self, code: Code, name: str) -> Value:
+        """Read the only cell."""
         return self._checked(code, name, "0")
 
     def assign(self, code: Code, name: str, value: Value) -> None:
+        """Write to the only cell."""
         self._write(code, name, "0", value)
 
 
@@ -233,15 +254,19 @@ class SharedArray(SharedOperand):
         super().__init__(memory)
 
     def length(self, code: Code, name: str) -> Value:
+        """The size of the array, as a parameter of the code."""
         return Value(INT, code.parameter(name, "length", lambda own: len(own.cells)))
 
     def element(self, code: Code, name: str, index: Value) -> Value:
+        """Check the index, then read the cell."""
         return self._checked(code, name, self._position(code, name, index))
 
     def assign_element(self, code: Code, name: str, index: Value, value: Value) -> None:
+        """Check the index, then write to the cell."""
         self._write(code, name, self._position(code, name, index), value)
 
     def _position(self, code: Code, name: str, index: Value) -> str:
+        """The index, which must be an integer within the bounds."""
         position = code.integer(index)
         code.refuse(f"not (0 <= {position} < {self.length(code, name).text})")
         return position

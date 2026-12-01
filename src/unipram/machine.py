@@ -194,11 +194,13 @@ class PRAM(ABC):
     # ---- tools ---------------------------------------------------------------
 
     def _instruction(self, step: Step) -> Instruction:
+        """Return the analysed instruction; each one is analysed only once."""
         if step not in self._instructions:
             self._instructions[step] = parse(step)
         return self._instructions[step]
 
     def _check_outside(self, instruction: Instruction, values: Mapping[str, Any]) -> None:
+        """Refuse an instruction that uses an outside array, list or dictionary."""
         for name in instruction.outside:
             if isinstance(values.get(name), _CONTAINERS):
                 raise TypeError(f"{instruction.name}(): {name} is an array, a list or a "
@@ -206,6 +208,7 @@ class PRAM(ABC):
                                 "argument instead")
 
     def _check_arguments(self, instruction: Instruction, arguments: tuple[Any, ...]) -> None:
+        """Check the number and types of the arguments, and who owns the arrays."""
         name, expected = instruction.name, len(instruction.parameters) - 1
         if len(arguments) != expected:
             raise TypeError(f"{name}() expects {expected} argument(s) after the PE number, "
@@ -225,6 +228,7 @@ class PRAM(ABC):
             raise ValueError("the same array is passed twice to an instruction")
 
     def _own(self, array: PramArray) -> None:
+        """Check that the array belongs to this machine."""
         if array.machine is not self:
             raise ValueError(f"the array {array.name} belongs to another machine")
 

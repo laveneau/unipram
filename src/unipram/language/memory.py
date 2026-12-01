@@ -90,9 +90,11 @@ class Symbol(Passable):
     """
 
     def named(self, name: str) -> Symbol:
+        """The parameter refers to the same object: it is not copied."""
         return self
 
     def give(self, receiver: Receiver) -> None:
+        """The receiver refers to the same object."""
         receiver.bind(self)
 
     @abstractmethod
@@ -176,10 +178,12 @@ class Cell(NamedTuple):
 
     @property
     def value(self) -> Any:
+        """The current value of the cell."""
         return self.store.cells.get(self.number)
 
     @property
     def title(self) -> str:
+        """The cell as shown in an error message."""
         return f"{self.store.word} {self}"
 
     def __str__(self) -> str:
@@ -198,15 +202,19 @@ class Array(Store, Symbol):
 
     @property
     def in_tables(self) -> bool:
+        """Only a shared array is shown."""
         return not self.private
 
     def describe(self) -> str:
+        """"X is an array"."""
         return f"{self.name} is an array"
 
     def target(self) -> Cell:
+        """Refused: an array needs an index."""
         raise LookupError(f"{self.describe()}: an index is missing")
 
     def element(self, index: Any) -> Cell:
+        """Check the index, then return the cell."""
         try:
             position = to_integer(index)
         except TypeError:
@@ -217,18 +225,23 @@ class Array(Store, Symbol):
         return Cell(self, position)
 
     def label(self, index: int) -> str:
+        """The name and the index: ``X[3]``."""
         return f"{self.name}[{index}]"
 
     def size(self) -> int:
+        """The number of cells."""
         return len(self)
 
     def result(self) -> list[Any]:
+        """Python receives a list."""
         return self.cells.to_list()
 
     def contents(self) -> dict[str, list[Any]]:
+        """The values of this array only."""
         return {self.name: self.cells.to_list()}
 
     def operand(self, written: bool) -> Operand:
+        """A shared array: every access is checked."""
         return SharedArray(self)
 
 
@@ -238,6 +251,7 @@ class Slots(Store):
     word = "variable"
 
     def label(self, index: int) -> str:
+        """The name of the variable, for every cell."""
         return self.name
 
 
@@ -255,13 +269,16 @@ class SharedSlot(Slots):
 
     @property
     def counted(self) -> bool:
+        """Not while its value is broadcast."""
         return not self._broadcast
 
     def write(self, index: int, value: Any, parallel: bool) -> None:
+        """Change the value; it is broadcast if it comes from the sequential part."""
         super().write(index, value, parallel)
         self._broadcast = not parallel
 
     def patch(self, patch: Patch) -> None:
+        """Change the value in a parallel loop: it is no longer broadcast."""
         super().patch(patch)
         self._broadcast = False
 
@@ -281,18 +298,23 @@ class Variable(Symbol):
         self._cell = Cell(store, pe)
 
     def describe(self) -> str:
+        """"x is a variable"."""
         return f"{self._cell} is a variable"
 
     def value(self, read: Callable[[Cell], Any]) -> Any:
+        """Read the cell."""
         return read(self._cell)
 
     def argument(self, read: Callable[[Cell], Any]) -> Passable:
+        """A copy of the value."""
         return PlainValue(read(self._cell))
 
     def target(self) -> Cell:
+        """The cell of the variable."""
         return self._cell
 
     def operand(self, written: bool) -> Operand:
+        """A value known to all the PEs, or a cell whose accesses are checked."""
         if written or self._cell.store.counted:
             return SharedVariable(self._cell.store)
         return BroadcastOperand(self._cell.value)
@@ -305,12 +327,15 @@ class PlainValue(Passable):
     value: Any
 
     def named(self, name: str) -> Symbol:
+        """A new shared variable, which contains the value."""
         return Variable(SharedSlot(name, self.value))
 
     def give(self, receiver: Receiver) -> None:
+        """The receiver copies the value."""
         receiver.assign(self.value)
 
     def result(self) -> Any:
+        """The value itself."""
         return self.value
 
 
@@ -393,28 +418,35 @@ class SharedNames(Names):
         self._lost: set[str] = set()
 
     def find(self, name: str, pe: int) -> Symbol | None:
+        """The shared variable, array or function, whatever the PE."""
         return self._names.get(name)
 
     def create(self, name: str, pe: int) -> Symbol:
+        """A new shared variable."""
         self.assign(name, pe, EMPTY)
         return self._names[name]
 
     def bind(self, name: str, pe: int, found: Symbol) -> None:
+        """The name refers to ``found`` for everyone."""
         self._names[name] = found
 
     def assign(self, name: str, pe: int, value: Any) -> None:
+        """A new shared variable, which contains the value."""
         self._names[name] = Variable(SharedSlot(name, value))
 
     def forget(self, names: Iterable[str]) -> None:
+        """Remember the private names of a loop that has ended."""
         self._lost.update(names)
 
     def missing(self, name: str, default: str) -> str:
+        """Explain that a private variable disappears at the end of its loop."""
         if name in self._lost:
             return (f"{name} no longer exists: it was created in a parallel loop, so it was "
                     "private. To share it, create it before the loop")
         return default
 
     def number(self, pe: int) -> PeNumber:
+        """The sequential PE has number 0."""
         return 0
 
 
@@ -446,6 +478,7 @@ class PrivateNames(Names):
         return {*self._columns, *self._arrays}
 
     def find(self, name: str, pe: int) -> Symbol | None:
+        """Look in the private arrays, then the private variables, then outside the loop."""
         arrays = self._arrays.get(name)
         if arrays and pe in arrays:
             return arrays[pe]
@@ -455,34 +488,43 @@ class PrivateNames(Names):
         return self._outer.find(name, 0)
 
     def create(self, name: str, pe: int) -> Symbol:
+        """A new private variable."""
         return Variable(self._column(name), pe)
 
     def _column(self, name: str) -> PrivateSlots:
+        """The cells of this private variable, created if needed."""
         if name not in self._columns:
             self._columns[name] = PrivateSlots(name, BlankCells(self.size))
         return self._columns[name]
 
     def bind(self, name: str, pe: int, found: Symbol) -> None:
+        """A private array for this PE."""
         self._arrays.setdefault(name, {})[pe] = found
 
     def assign(self, name: str, pe: int, value: Any) -> None:
+        """A private variable for this PE; it replaces its array of the same name."""
         self._arrays.get(name, {}).pop(pe, None)
         self._column(name).write(pe, value, parallel=True)
 
     def missing(self, name: str, default: str) -> str:
+        """The same message as outside the loop."""
         return self._outer.missing(name, default)
 
     def forget(self, names: Iterable[str]) -> None:
+        """Remember the names outside the loop."""
         self._outer.forget(names)
 
     def number(self, pe: int) -> PeNumber:
+        """The index of the loop, or all the indices if there are several."""
         number = tuple(axis.get(pe) for axis in self._axes)
         return number if len(number) > 1 else number[0]
 
     def shares(self, names: Iterable[str]) -> bool:
+        """True if none of these names is private."""
         return self.own.isdisjoint(names)
 
     def assign_all(self, name: str, chunks: Iterable[tuple[np.ndarray, np.ndarray]]) -> None:
+        """Change the whole column at once, unless some PEs have an array of this name."""
         if name in self._arrays:
             super().assign_all(name, chunks)
         else:
@@ -491,9 +533,11 @@ class PrivateNames(Names):
                 for positions, values in chunks)))
 
     def operands(self, names: Iterable[str], written: str | None) -> dict[str, Operand]:
+        """Look for each name, in the private variables and outside the loop."""
         return {name: self._operand(name, name == written) for name in names}
 
     def _operand(self, name: str, written: bool) -> Operand:
+        """What one name refers to, if it is the same thing for all the PEs."""
         shared = self._outer.find(name, 0)
         column = self._columns.get(name)
         if name in self._arrays or (column and shared and not column.cells.is_full):

@@ -16,6 +16,8 @@ __all__ = ["BlockTurns", "ListedTurns", "Turns", "UniformTurns"]
 
 
 class Turns(ABC):
+    """The turns of a ``for`` loop: each PE can have its own ``range``."""
+
     @abstractmethod
     def play(self, name: str) -> Iterator[Members]:
         """At each turn, give its value to the variable ``name``, then the active PEs."""
@@ -29,6 +31,7 @@ class ListedTurns(Turns):
         self._ranges = [(pe, values, count(values)) for pe, values in ranges]
 
     def play(self, name: str) -> Iterator[Members]:
+        """Give each active PE its own value."""
         for turn in range(max(size for _, _, size in self._ranges)):
             active = [(pe, values[turn]) for pe, values, size in self._ranges if turn < size]
             for pe, value in active:
@@ -45,6 +48,7 @@ class UniformTurns(Turns):
         self._values = values
 
     def play(self, name: str) -> Iterator[Members]:
+        """Give all the PEs the same value."""
         for value in self._values:
             self._names.assign_all(name, (
                 (positions, np.full(positions.size, value, np.int64))
@@ -72,6 +76,7 @@ class BlockRanges:
 
     @property
     def block(self) -> Block:
+        """The PEs of this block."""
         return self.start, self.offsets
 
     def values(self, turn: int) -> tuple[np.ndarray, np.ndarray]:
@@ -87,6 +92,7 @@ class BlockTurns(Turns):
         self._blocks = blocks
 
     def play(self, name: str) -> Iterator[Members]:
+        """Give the values block by block, without the PEs that have finished."""
         blocks = self._blocks
         for turn in range(max(int(block.length.max()) for block in blocks)):
             blocks = [block for block in (block.after(turn) for block in blocks)

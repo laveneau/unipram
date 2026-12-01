@@ -50,6 +50,7 @@ class Costs:
     processors: int = 0
 
     def add(self, processors: int) -> None:
+        """Add a step in which this many PEs are active."""
         self.steps += 1
         self.work += processors
         self.processors = max(self.processors, processors)
@@ -141,6 +142,7 @@ class Machine:
         return value
 
     def _place(self, line: SourceLine, team: Team) -> Place:
+        """The current line, with the number of the next step."""
         return Place(self.costs.steps + 1, line, team)
 
     @contextmanager

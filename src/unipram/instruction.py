@@ -36,6 +36,7 @@ class Instruction:
 
     @property
     def name(self) -> str:
+        """The name of the function."""
         return self.tree.name
 
     @property
@@ -82,6 +83,7 @@ def _codes(code: CodeType) -> Iterator[CodeType]:
 
 
 def _outside(tree: ast.FunctionDef) -> tuple[str, ...]:
+    """Return the global names that the instruction uses."""
     module = symtable.symtable(ast.unparse(tree), tree.name, "exec")
     scopes = [scope for scope in module.get_children() if scope.get_name() == tree.name]
     names = set()
@@ -92,6 +94,7 @@ def _outside(tree: ast.FunctionDef) -> tuple[str, ...]:
 
 
 def _definition(step: Callable[..., Any]) -> ast.FunctionDef:
+    """Read the source code of ``step`` and return its definition."""
     # __wrapped__: for a decorated function, the code read would not be the code that runs
     if not isinstance(step, FunctionType) or hasattr(step, "__wrapped__"):
         raise TypeError(f"{step!r} is not a plain function, defined with def")
@@ -110,6 +113,7 @@ def _definition(step: Callable[..., Any]) -> ast.FunctionDef:
 
 
 def _check_signature(tree: ast.FunctionDef) -> None:
+    """Accept only plain positional parameters, starting with the PE number."""
     arguments = tree.args
     if (arguments.vararg or arguments.kwarg or arguments.kwonlyargs
             or arguments.defaults or arguments.posonlyargs):
@@ -133,33 +137,39 @@ class _Writes(ast.NodeVisitor):
         return self._written
 
     def visit(self, node: ast.AST) -> None:
+        """Refuse nested functions and classes."""
         if isinstance(node, _NESTED):
             raise self._error("nested functions and classes are not allowed")
         super().visit(node)
 
     def visit_Global(self, node: ast.Global | ast.Nonlocal) -> None:
-            raise self._error(f"{node.names[0]} is defined outside the instruction; "
-                              "use a shared array")
+        """Refuse ``global`` and ``nonlocal``."""
+        raise self._error(f"{node.names[0]} is defined outside the instruction; "
+                          "use a shared array")
 
     visit_Nonlocal = visit_Global
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
+        """Refuse a change to an attribute."""
         if not isinstance(node.ctx, ast.Load):
             raise self._error(f"{ast.unparse(node)} is modified; only a shared array "
                               "can be")
         self.generic_visit(node)
 
     def visit_Name(self, node: ast.Name) -> None:
+        """Refuse a new value for a parameter."""
         if not isinstance(node.ctx, ast.Load) and node.id in self._parameters:
             raise self._error(f"the parameter {node.id} is reassigned; "
                               "use a local variable")
 
     def visit_Subscript(self, node: ast.Subscript) -> None:
+        """Record a write to a cell."""
         if not isinstance(node.ctx, ast.Load):
             self._write(node.value)
         self.generic_visit(node)
 
     def _write(self, target: ast.expr) -> None:
+        """Record the array that is written; it must be a parameter."""
         name = ast.unparse(target)
         if name == self._parameters[0]:
             raise self._error("the first parameter is the PE number")
@@ -168,4 +178,5 @@ class _Writes(ast.NodeVisitor):
         self._written.add(name)
 
     def _error(self, message: str) -> TypeError:
+        """Build an error that starts with the name of the instruction."""
         return TypeError(f"{self._name}(): {message}")

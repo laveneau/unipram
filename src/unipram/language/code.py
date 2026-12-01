@@ -185,6 +185,7 @@ class Code:
     # ---- lines ----
 
     def line(self, text: str) -> None:
+        """Add a line, with the current indentation."""
         self._lines.append("    " * self._indent + text)
 
     @contextmanager
@@ -226,6 +227,7 @@ class Code:
     # ---- names ----
 
     def operand(self, name: str) -> Operand:
+        """What this name refers to."""
         return self._operands[name]
 
     def parameter(self, name: str, what: str, get: Callable[[Any], Any]) -> str:
@@ -246,6 +248,7 @@ class Code:
     # ---- values ----
 
     def constant(self, value: Any) -> Value:
+        """A Python value, with its type."""
         kind = kind_of(value)
         if value is None:
             return Value(None, "0")
@@ -267,6 +270,7 @@ class Code:
         return self.converted(value, INT) if value.kind is BOOL else value
 
     def converted(self, value: Value, kind: Kind) -> Value:
+        """The value converted to this type."""
         return Value(kind, self.let(f"{kind.cast}({value.text})"))
 
     def integer(self, value: Value) -> str:

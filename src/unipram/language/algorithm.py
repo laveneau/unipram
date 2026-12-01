@@ -111,4 +111,5 @@ class Algorithm:
 
 @share.register
 def _(algorithm: Algorithm, name: str) -> Passable:
+    """Pass an algorithm as its main procedure."""
     return algorithm.main

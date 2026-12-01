@@ -50,6 +50,7 @@ class Everyone(Members):
         return iter(range(self._size))
 
     def blocks(self) -> Iterator[Block]:
+        """Full blocks; the last one can be smaller."""
         return ((start, _FULL[:self._size - start]) for start in range(0, self._size, BLOCK))
 
 
@@ -66,6 +67,7 @@ class Listed(Members):
         return iter(self._positions)
 
     def blocks(self) -> Iterator[Block]:
+        """Cut the list where the number of the block changes."""
         positions = np.array(self._positions, np.int64)
         numbers = positions // BLOCK
         for chunk in np.split(positions, np.flatnonzero(np.diff(numbers)) + 1):
@@ -88,6 +90,7 @@ class Packed(Members):
         return (pe for positions in self.positions() for pe in positions.tolist())
 
     def blocks(self) -> Iterator[Block]:
+        """The blocks themselves."""
         return iter(self._blocks)
 
 

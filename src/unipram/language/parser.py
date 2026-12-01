@@ -121,6 +121,7 @@ class _Lines:
 
     @property
     def longest(self) -> SourceLine:
+        """The longest line."""
         return self[max(self._texts, key=lambda number: len(self._texts[number]))]
 
 
@@ -162,6 +163,7 @@ def _check_limits(module: ast.Module) -> None:
 
 def _procedures(module: ast.Module, lines: _Lines,
                 environment: Mapping[str, Symbol]) -> dict[str, Procedure]:
+    """Translate all the procedures; each one can call the others."""
     procedures: dict[str, Procedure] = {}
     shared = dict(environment)
     for statement in module.body:
@@ -205,6 +207,7 @@ def _lowercase_parallel(source: str) -> str:
 
 def _procedure(tree: ast.FunctionDef, lines: _Lines,
                environment: Mapping[str, Symbol]) -> Procedure:
+    """Translate a procedure, which must have simple parameters."""
     arguments = tree.args
     if (tree.decorator_list or arguments.vararg or arguments.kwarg or arguments.kwonlyargs
             or arguments.defaults or arguments.posonlyargs):
@@ -217,11 +220,13 @@ def _procedure(tree: ast.FunctionDef, lines: _Lines,
 
 
 def _is_text(statement: ast.stmt) -> bool:
+    """Is this line only a text, such as a docstring?"""
     return (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant)
             and isinstance(statement.value.value, str))
 
 
 def _refuse(node: ast.AST, message: str = "") -> NoReturn:
+    """Refuse this code; by default, the message says that it does not exist in the language."""
     if not message:
         text = ast.unparse(node).splitlines()[0]
         message = f'"{text}" does not exist in this language'
@@ -232,6 +237,7 @@ class _Expressions(ast.NodeVisitor):
     """Translates expressions; one method per kind of expression."""
 
     def visit(self, node: ast.AST) -> Expression:
+        """Translate an expression with the method for its type; refuse it if there is none."""
         method = getattr(self, f"visit_{type(node).__name__}", None)
         if method is None:
             _refuse(node)
@@ -239,19 +245,23 @@ class _Expressions(ast.NodeVisitor):
         return result
 
     def all(self, nodes: Sequence[ast.expr]) -> list[Expression]:
+        """Translate several expressions."""
         return [self.visit(node) for node in nodes]
 
     def visit_Constant(self, node: ast.Constant) -> Expression:
+        """Accept a number, a boolean or ``None``."""
         if not isinstance(node.value, (bool, int, float, type(None))):
             _refuse(node)
         return Constant(node.value)
 
     def visit_Name(self, node: ast.Name) -> Target:
+        """Accept any name but ``parallel``, which belongs to a ``for`` line."""
         if node.id == "parallel":
             _refuse(node, '"in parallel" goes at the end of a for line')
         return Name(node.id)
 
     def visit_Subscript(self, node: ast.Subscript) -> Target:
+        """Accept only ``T[i]``: a named array, with a single index."""
         if not isinstance(node.value, ast.Name):
             _refuse(node, "an array only has one index: T[i]")
         if isinstance(node.slice, (ast.Slice, ast.Tuple)):
@@ -259,19 +269,23 @@ class _Expressions(ast.NodeVisitor):
         return Element(node.value.id, self.visit(node.slice))
 
     def visit_BinOp(self, node: ast.BinOp) -> Expression:
+        """Accept the operators of ``_BINARY``."""
         if type(node.op) not in _BINARY:
             _refuse(node)
         return Binary(_BINARY[type(node.op)], self.visit(node.left), self.visit(node.right))
 
     def visit_UnaryOp(self, node: ast.UnaryOp) -> Expression:
+        """Accept the operators of ``_UNARY``."""
         if type(node.op) not in _UNARY:
             _refuse(node)
         return Unary(_UNARY[type(node.op)], self.visit(node.operand))
 
     def visit_BoolOp(self, node: ast.BoolOp) -> Expression:
+        """Translate ``and`` and ``or``."""
         return Lazy(isinstance(node.op, ast.And), self.all(node.values))
 
     def visit_Compare(self, node: ast.Compare) -> Expression:
+        """Translate ``a < b < c`` into ``a < b and b < c``; ``is`` needs ``None``."""
         if any(type(op) not in _BINARY for op in node.ops):
             _refuse(node)
         if any(isinstance(op, (ast.Is, ast.IsNot)) and not _is_none(right)
@@ -283,9 +297,11 @@ class _Expressions(ast.NodeVisitor):
         return tests[0] if len(tests) == 1 else Lazy(True, tests)
 
     def visit_IfExp(self, node: ast.IfExp) -> Expression:
+        """Translate ``yes if test else no``."""
         return Choice(self.visit(node.test), self.visit(node.body), self.visit(node.orelse))
 
     def visit_Call(self, node: ast.Call) -> Call:
+        """Accept a call by name, without named arguments."""
         if not isinstance(node.func, ast.Name) or node.keywords:
             _refuse(node)
         if node.func.id in _MISPLACED:
@@ -302,9 +318,11 @@ class _Statements:
         self._expressions = _Expressions()
 
     def block(self, statements: Sequence[ast.stmt]) -> Block:
+        """Translate several statements."""
         return Block([self._statement(statement) for statement in statements])
 
     def _statement(self, node: ast.stmt) -> Statement:
+        """Translate a statement with the method for its type; refuse it if there is none."""
         method = getattr(self, f"_{type(node).__name__}", None)
         if method is None:
             _refuse(node)
@@ -312,13 +330,16 @@ class _Statements:
         return result
 
     def _sequential_only(self, node: ast.stmt, what: str) -> None:
+        """Refuse ``what`` in a parallel loop."""
         if self._parallel:
             _refuse(node, f"{what} is not allowed in a parallel loop")
 
     def _Pass(self, node: ast.Pass) -> Statement:
+        """Translate ``pass``."""
         return Pass(self._lines[node.lineno])
 
     def _Expr(self, node: ast.Expr) -> Statement:
+        """Accept a text, which does nothing, or a call."""
         if _is_text(node):
             return Pass(self._lines[node.lineno])
         if not isinstance(node.value, ast.Call):
@@ -326,6 +347,7 @@ class _Statements:
         return Launch(self._lines[node.lineno], None, self._expressions.visit_Call(node.value))
 
     def _Assign(self, node: ast.Assign) -> Statement:
+        """Translate an assignment: a value, a new array or the result of a call."""
         if len(node.targets) != 1:
             _refuse(node, "only one assignment per line")
         target, value = self._target(node.targets[0]), node.value
@@ -336,12 +358,14 @@ class _Statements:
         return Launch(self._lines[node.lineno], target, self._expressions.visit_Call(value))
 
     def _creation(self, node: ast.stmt, target: Target, call: ast.Call) -> Statement:
+        """Translate ``T = array(size)`` or ``T = array(size, value)``."""
         if not isinstance(target, Name) or call.keywords or len(call.args) not in (1, 2):
             _refuse(node, "write T = array(size) or T = array(size, value)")
         size, value = [*self._expressions.all(call.args), Constant(EMPTY)][:2]
         return Allocate(self._lines[node.lineno], target.name, size, value)
 
     def _AugAssign(self, node: ast.AugAssign) -> Statement:
+        """Translate ``x += v`` into ``x = x + v``."""
         if type(node.op) not in _BINARY:
             _refuse(node)
         target = self._target(node.target)
@@ -349,21 +373,25 @@ class _Statements:
                                                   self._expressions.visit(node.value)))
 
     def _If(self, node: ast.If) -> Statement:
+        """Translate ``if``, with or without ``else``."""
         return If(self._lines[node.lineno], self._expressions.visit(node.test),
                   self.block(node.body), self.block(node.orelse))
 
     def _While(self, node: ast.While) -> Statement:
+        """Translate ``while``, which cannot have an ``else``."""
         if node.orelse:
             _refuse(node, "while cannot have an else")
         return While(self._lines[node.lineno], self._expressions.visit(node.test),
                      self.block(node.body))
 
     def _Return(self, node: ast.Return) -> Statement:
+        """Translate ``return``, in the sequential part only."""
         self._sequential_only(node, "return")
         value = node.value or ast.Constant(None)
         return Return(self._lines[node.lineno], self._expressions.visit(value))
 
     def _For(self, node: ast.For) -> Statement:
+        """Translate a ``for`` loop, sequential or parallel."""
         if node.orelse:
             _refuse(node, "for cannot have an else")
         source = node.iter
@@ -379,6 +407,7 @@ class _Statements:
                       self.block(node.body))
 
     def _parallel_for(self, node: ast.For, source: ast.expr) -> Statement:
+        """Translate a parallel loop, with one variable per ``range``."""
         targets = node.target.elts if isinstance(node.target, ast.Tuple) else [node.target]
         ranges = source.args if _calls(source, "product") else [source]
         names = [target.id for target in targets if isinstance(target, ast.Name)]
@@ -391,6 +420,7 @@ class _Statements:
                         _Statements(self._lines, parallel=True).block(node.body))
 
     def _range(self, node: ast.expr) -> Interval:
+        """Translate ``range``, with one to three arguments."""
         if not _calls(node, "range"):
             _refuse(node, "a for loop goes over a range(...)")
         if node.keywords or len(node.args) not in (1, 2, 3):
@@ -398,6 +428,7 @@ class _Statements:
         return Interval(self._expressions.all(node.args))
 
     def _target(self, node: ast.expr) -> Target:
+        """Accept only a variable or a cell."""
         if isinstance(node, ast.Name):
             return self._expressions.visit_Name(node)
         if isinstance(node, ast.Subscript):
@@ -406,9 +437,11 @@ class _Statements:
 
 
 def _is_none(node: ast.expr) -> bool:
+    """Is this the constant ``None``?"""
     return isinstance(node, ast.Constant) and node.value is None
 
 
 def _calls(node: ast.expr, function: str) -> TypeGuard[ast.Call]:
+    """Is this a call to ``function``?"""
     return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
             and node.func.id == function)

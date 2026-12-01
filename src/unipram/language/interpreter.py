@@ -126,6 +126,7 @@ class Interpreter:
                 step.line, f"concurrent writes: {describe(error)}") from error
 
     def _fail(self, place: Place, record: Record, culprits: Sequence[Any]) -> None:
+        """Tell the observers which PEs caused the error."""
         report = self._report(place, record)
         for observer in self.observers:
             observer.step_failed(report, culprits)

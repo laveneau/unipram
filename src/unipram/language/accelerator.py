@@ -177,6 +177,7 @@ class Accelerator(Engine):
             WeakKeyDictionary())
 
     def step(self, step: Step, interpreter: Interpreter) -> Split | None:
+        """Run the compiled action, if it is worth it and can be compiled."""
         team, referee = step.team, interpreter.referee
         if interpreter.observers or not self._is_worth(step.action, len(team.members)):
             return None
@@ -209,6 +210,7 @@ class Accelerator(Engine):
         return Split(Packed(yes), Packed(no))
 
     def turns(self, place: Place, action: Action) -> Turns | None:
+        """Compute the bounds of all the PEs with compiled code, if it is worth it."""
         team = place.team
         if not self._is_worth(action, len(team.members)):
             return None

@@ -91,9 +91,11 @@ class Scope:
         self._names.bind(name, self.pe, found)
 
     def function(self, name: str) -> Function:
+        """The function that has this name."""
         return self._names.function(name, self.pe)
 
     def read(self, cell: Cell) -> Any:
+        """Read a cell that has a value; record the read if it is counted."""
         value = cell.value
         if value is EMPTY:
             raise LookupError(f"{cell} has no value yet")
@@ -113,6 +115,7 @@ class Scope:
         self._record.answers.append((self.pe, bool(value)))
 
     def _find(self, name: str, advice: str = "") -> Symbol:
+        """What this name refers to; if it does not exist, the error gives ``advice``."""
         found = self._names.find(name, self.pe)
         if found is None:
             raise LookupError(self._names.missing(

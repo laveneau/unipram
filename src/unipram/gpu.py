@@ -80,14 +80,17 @@ class GpuPRAM(PRAM):
         self._old: WeakKeyDictionary[PramArray, Any] = WeakKeyDictionary()
 
     def _allocate(self, array: PramArray, data: np.ndarray) -> None:
+        """Copy the data to the GPU."""
         with gpu.device_scope(self.device):
             array.storage = gpu.to_device(data)
 
     def _read(self, array: PramArray) -> np.ndarray:
+        """Copy the array from the GPU."""
         with gpu.device_scope(self.device):
             return np.asarray(array.storage.copy_to_host())
 
     def _execute(self, nb_pe: int, step: Step, arguments: tuple[Any, ...]) -> None:
+        """Copy the written arrays, then run the kernel with one thread per PE."""
         kernel, synchronous = self._kernels.get(step)
         values = tuple(self._device_value(a) for a in arguments)
         nb_blocks = (nb_pe + self.block_size - 1) // self.block_size
@@ -97,6 +100,7 @@ class GpuPRAM(PRAM):
 
     @staticmethod
     def _device_value(argument: Any) -> Any:
+        """Convert an argument to a type that every GPU accepts."""
         if isinstance(argument, PramArray):
             return argument.storage
         if isinstance(argument, bool):
@@ -108,6 +112,7 @@ class GpuPRAM(PRAM):
         return argument
 
     def _snapshot(self, array: PramArray) -> Any:
+        """Copy an array as it is before the step; the copy's memory is reused."""
         old = self._old.get(array)
         if old is None:
             old = self._old[array] = gpu.device_array(array.size, array.dtype)
