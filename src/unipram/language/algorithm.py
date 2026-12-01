@@ -31,7 +31,15 @@ _ENGINE = Accelerator()
 
 @dataclass(frozen=True)
 class Outcome:
-    """The outcome of a run: the returned value, the arrays and the costs."""
+    """The outcome of a run.
+
+    An empty cell of an array is displayed as ``?``.
+
+    :ivar result: the returned value (a list for an array); ``None`` without a
+        ``return``.
+    :ivar arrays: the final content of each array given to the algorithm, by parameter.
+    :ivar costs: the steps, the work and the number of processors.
+    """
 
     result: Any
     arrays: dict[str, list[Any]]
@@ -39,7 +47,12 @@ class Outcome:
 
 
 class Algorithm:
-    """The procedures of a text; the last one is the algorithm to run."""
+    """The procedures of a text; the last one is the algorithm to run.
+
+    :param source: the text, in the PRAM language.
+    :ivar source: the same text.
+    :raises PramSyntaxError: if the text is not an algorithm.
+    """
 
     def __init__(self, source: str) -> None:
         self.source = source
@@ -63,14 +76,19 @@ class Algorithm:
     def run(self, *arguments: Any, model: Model = Model.EREW,
             writes: WritePolicy | None = None, observers: Iterable[LanguageObserver] = (),
             max_steps: int = 1_000_000, engine: Engine = _ENGINE) -> Outcome:
-        """Run the algorithm.
+        """Run the algorithm. The arguments are copied, so they do not change.
 
         :param arguments: one per parameter; a list, a tuple, a ``range`` or a NumPy
             array becomes a shared array, and a function becomes an operation.
+        :param model: the model to respect; EREW by default.
+        :param writes: the value of a cell written by several PEs, if ``model`` allows
+            it; ``ArbitraryWrite()`` by default.
+        :param observers: receive each step, like ``StepPrinter()`` and
+            ``LanguageStatistics()``. The run is then much slower for large sizes.
         :param max_steps: stops an infinite loop: at most ``max_steps`` steps, and as many
             turns of ``for`` loops without any step.
-        :param engine: speeds up large runs, without changing the results;
-            ``NoAccelerator()`` interprets everything.
+        :param engine: speeds up large runs, without changing the results. The default
+            one is made for all algorithms.
         :raises AccessViolation: if a step does not respect ``model``.
         :raises PramRuntimeError: if a statement cannot be run.
         :raises TypeError: if the number of arguments is wrong, or if one is an array of

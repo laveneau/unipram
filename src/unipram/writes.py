@@ -45,7 +45,10 @@ class WritePolicy(ABC):
             cls.rule = WritePolicy.rule  # type: ignore[method-assign]  # not its parent's one
 
     def rule[T](self, rules: WriteRules[T]) -> T:
-        """What gives the same result as :meth:`resolve`, among ``rules``."""
+        """For the compiled code of the PRAM language: a faster way to do ``resolve``.
+
+        Your own policies do not need this method: by default, ``resolve`` is called.
+        """
         return rules.custom()
 
     @abstractmethod
@@ -89,7 +92,11 @@ class ConsistentWrite(WritePolicy):
 
 
 class MergeWrite(WritePolicy):
-    """The values are merged by an associative operator (``max``, ``min``, +...)."""
+    """The values are merged, in the order of the PEs.
+
+    :param operator: an associative operation on two values, such as ``max``, ``min`` or
+        ``operator.add``.
+    """
 
     def __init__(self, operator: Callable[[Any, Any], Any]) -> None:
         self.operator = operator

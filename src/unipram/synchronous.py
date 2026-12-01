@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from unipram._codegen import compile_function
-from unipram.instruction import Instruction, parse
+from unipram.instruction import Instruction, captured, parse
 from unipram.machine import PramArray
 
 __all__ = ["StepCache", "SynchronousStep", "rewrite"]
@@ -105,7 +105,7 @@ def rewrite(step: Callable[..., Any]) -> SynchronousStep:
         ),
         body=body, decorator_list=[], returns=None, type_params=[],
     )
-    environment = {**step.__globals__, **_captured(step)}
+    environment = {**step.__globals__, **captured(step)}
     function = compile_function(ast.unparse(ast.fix_missing_locations(rewritten)) + "\n",
                                 tree.name, environment)
     return SynchronousStep(instruction, tuple(copies.values()), function, tuple(body),
@@ -120,15 +120,6 @@ def _unused(name: str, used: set[str]) -> str:
     return name
 
 
-def _captured(step: Callable[..., Any]) -> dict[str, Any]:
-    """The current value of the outer variables that the instruction uses."""
-    code, variables = step.__code__, step.__globals__
-    captured = {name: variables[name] for name in code.co_names if name in variables}
-    for name, cell in zip(code.co_freevars, step.__closure__ or (), strict=True):
-        captured[name] = cell.cell_contents
-    return captured
-
-
 class StepCache[Built]:
     """What ``build`` makes for each instruction, only once.
 
@@ -141,14 +132,14 @@ class StepCache[Built]:
         self._built: dict[Callable[..., Any], tuple[dict[str, Any], Built]] = {}
 
     def get(self, step: Callable[..., Any]) -> Built:
-        captured = _captured(step)
+        values = captured(step)
         if step in self._built:
             previous, built = self._built[step]
-            if captured.keys() == previous.keys() and all(
-                    captured[name] is previous[name] for name in captured):
+            if values.keys() == previous.keys() and all(
+                    values[name] is previous[name] for name in values):
                 return built
         built = self._build(rewrite(step))
-        self._built[step] = captured, built
+        self._built[step] = values, built
         return built
 
 

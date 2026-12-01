@@ -1,5 +1,8 @@
 # Check and debug
 
+This page is about [Python programs](program.md). For the PRAM language, see
+[its own page](language.md).
+
 Always debug an algorithm on `SimulatedPRAM` first: **it is the only machine that
 checks the memory accesses**.
 
@@ -11,7 +14,8 @@ checks the memory accesses**.
 | `Model.CREW` | yes | no |
 | `Model.CRCW` | yes | yes |
 
-The default model is `Model.CREW`. If a step does not follow the model, the
+The default model of `SimulatedPRAM` is `Model.CREW` (in the PRAM language, it is
+EREW). If a step does not follow the model, the
 simulator raises an `AccessViolation`. The message gives the step, the cell and the
 PEs:
 
@@ -92,7 +96,8 @@ written values, and do not say which one.
 Python reports syntax errors before running the program.
 
 !!! warning "What the simulator does not check"
-    The simulator checks the accesses to the shared arrays, but not the code of the
-    functions that an instruction calls. A calculation on NumPy integers that
-    overflows is not always an error. Finally, an algorithm that follows its model
-    is not always correct: test its result too.
+    The simulator checks the accesses to the shared arrays that the instruction
+    receives. It does not check the code of the functions that the instruction
+    calls, or what it reads through an object or a module. A calculation on NumPy
+    integers that overflows is not always an error. Finally, an algorithm that
+    follows its model is not always correct: test its result too.

@@ -63,8 +63,10 @@ def _run_block(function: Callable[..., None], first: int, last: int,
 class ThreadedPRAM(PRAM):
     """A PRAM whose PEs are shared out among ``nb_threads`` threads.
 
-    The model is not checked (see ``unipram.simulated.SimulatedPRAM``); in CRCW,
-    concurrent writes leave one of the written values.
+    The model is not checked: use ``SimulatedPRAM`` first. If several PEs write to the
+    same cell, it contains one of the written values.
+
+    :param nb_threads: by default, as many as there are cores.
     """
 
     def __init__(self, nb_threads: int | None = None) -> None:

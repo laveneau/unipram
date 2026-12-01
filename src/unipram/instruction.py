@@ -8,13 +8,15 @@ from __future__ import annotations
 
 import ast
 import inspect
+import symtable
 import textwrap
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import suppress
 from dataclasses import dataclass
-from types import FunctionType
+from types import CodeType, FunctionType
 from typing import Any
 
-__all__ = ["Instruction", "parse"]
+__all__ = ["Instruction", "captured", "parse"]
 
 _NESTED = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
 
@@ -29,6 +31,8 @@ class Instruction:
     parameters: tuple[str, ...]
     #: parameters written during the step (arrays), in the order of the parameters
     written: tuple[str, ...]
+    #: names that come from outside (variables and functions), in alphabetical order
+    outside: tuple[str, ...]
 
     @property
     def name(self) -> str:
@@ -51,7 +55,40 @@ def parse(step: Callable[..., Any]) -> Instruction:
     _check_signature(tree)
     parameters = tuple(argument.arg for argument in tree.args.args)
     written = _Writes(tree.name, parameters).find(tree)
-    return Instruction(tree, parameters, tuple(name for name in parameters if name in written))
+    return Instruction(tree, parameters, tuple(name for name in parameters if name in written),
+                       _outside(tree))
+
+
+def captured(step: Callable[..., Any]) -> dict[str, Any]:
+    """The current value of the outer variables that ``step`` uses.
+
+    A global variable with the same name as an attribute (``size``) is also included.
+    """
+    variables = step.__globals__
+    values = {name: variables[name] for code in _codes(step.__code__)
+              for name in code.co_names if name in variables}
+    for name, cell in zip(step.__code__.co_freevars, step.__closure__ or (), strict=True):
+        with suppress(ValueError):  # it has no value yet: Python says so if it is used
+            values[name] = cell.cell_contents
+    return values
+
+
+def _codes(code: CodeType) -> Iterator[CodeType]:
+    """This code, and the code of its expressions such as ``sum(... for ...)``."""
+    yield code
+    for constant in code.co_consts:
+        if isinstance(constant, CodeType):
+            yield from _codes(constant)
+
+
+def _outside(tree: ast.FunctionDef) -> tuple[str, ...]:
+    module = symtable.symtable(ast.unparse(tree), tree.name, "exec")
+    scopes = [scope for scope in module.get_children() if scope.get_name() == tree.name]
+    names = set()
+    for scope in scopes:  # the list grows: an expression can have its own scope
+        names |= {symbol.get_name() for symbol in scope.get_symbols() if symbol.is_global()}
+        scopes += scope.get_children()
+    return tuple(sorted(names))
 
 
 def _definition(step: Callable[..., Any]) -> ast.FunctionDef:

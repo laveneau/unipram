@@ -9,7 +9,10 @@ __all__ = ["PramError", "PramRuntimeError", "PramSyntaxError", "describe", "expl
 
 
 class PramSyntaxError(ValueError):
-    """The text is not an algorithm; ``line`` is the faulty line."""
+    """The text is not an algorithm.
+
+    :ivar line: the faulty line, with its ``number`` and its ``text``.
+    """
 
     def __init__(self, line: SourceLine, message: str) -> None:
         super().__init__(f"{line}: {message}")
@@ -17,7 +20,10 @@ class PramSyntaxError(ValueError):
 
 
 class PramRuntimeError(RuntimeError):
-    """A statement cannot be run (an index out of bounds...)."""
+    """A statement cannot be run (an index out of bounds...).
+
+    :ivar line: the faulty line, with its ``number`` and its ``text``.
+    """
 
     def __init__(self, line: SourceLine, message: str) -> None:
         super().__init__(f"{line}: {message}")

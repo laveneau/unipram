@@ -13,14 +13,19 @@ __all__ = ["Statistics", "StepStats"]
 
 @dataclass(frozen=True)
 class StepStats:
-    """What a step did, as the shared memory sees it."""
+    """What a step did, as the shared memory sees it.
+
+    :ivar readers_of_one_cell: the largest number of readers of a cell.
+    :ivar writers_of_one_cell: the largest number of writers of a cell.
+    :ivar accesses_of_one_pe: the largest number of accesses by one PE.
+    :ivar reads: the sum of the numbers of readers of all the cells.
+    :ivar writes: the sum of the numbers of writers of all the cells.
+    """
 
     readers_of_one_cell: int
     writers_of_one_cell: int
     accesses_of_one_pe: int
-    #: the sum of the numbers of readers of all the cells
     reads: int
-    #: the sum of the numbers of writers of all the cells
     writes: int
 
     @classmethod
@@ -37,7 +42,10 @@ class StepStats:
 
 
 class Statistics:
-    """The measures of the steps that succeeded, in order."""
+    """The measures of the steps that succeeded; ``str(statistics)`` summarises them.
+
+    :ivar history: one ``StepStats`` per step, in order.
+    """
 
     def __init__(self) -> None:
         self.history: list[StepStats] = []

@@ -34,7 +34,7 @@ class ``PRAM``, never on a given machine.
 An instruction only contains what a GPU kernel accepts: integers and real numbers,
 arithmetic operations, ``if``, ``while``, ``for i in range(...)``, ``min`` and
 ``max``, accesses ``t[i]`` and ``t.size``. It receives numbers and shared arrays, and
-only writes to these arrays and to its local variables (see
+only writes to these arrays and to its local variables. It uses no outside array (see
 ``unipram.instruction``). An empty cell (the NIL of linked lists) is represented by
 ``NIL`` (-1).
 """
@@ -43,13 +43,13 @@ from __future__ import annotations
 
 import itertools
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, Sequence
 from typing import Any, Self
 
 import numpy as np
 
 from unipram.display import counted
-from unipram.instruction import Instruction, parse
+from unipram.instruction import Instruction, captured, parse
 
 __all__ = ["NIL", "PRAM", "PramArray", "Step"]
 
@@ -64,11 +64,15 @@ _NUMBERS = (int, float, np.integer, np.floating, np.bool_)
 
 
 class PramArray:
-    """An array in the shared memory of a PRAM machine (a handle).
+    """An array in the shared memory of a machine; ``PRAM.array`` creates it.
 
     The machine stores its contents (NumPy array, GPU array...); read them with
     ``PRAM.read``. In an instruction, use the array like a one-dimensional NumPy
     array: ``t[i]``, ``t.size``.
+
+    :ivar name: its name, in the messages.
+    :ivar size: its number of cells.
+    :ivar dtype: the NumPy type of its cells.
     """
 
     def __init__(self, machine: PRAM, name: str, size: int, dtype: np.dtype) -> None:
@@ -85,12 +89,16 @@ class PramArray:
         return f"PramArray({self.name}, size={self.size}, dtype={self.dtype})"
 
 
+#: An instruction cannot read these outside values: nothing would check their reads.
+_CONTAINERS = (PramArray, np.ndarray, MutableSequence, MutableMapping)
+
+
 class PRAM(ABC):
     """A PRAM machine: a shared memory that runs synchronous steps.
 
-    The counters follow the usual measures: ``steps`` is the parallel time (the
-    number of steps), ``work`` is the work (the sum over the steps of the number of
-    active PEs) and ``processors`` is the largest number of PEs used in one step.
+    :ivar steps: the number of steps, which is the parallel time.
+    :ivar work: the sum of the numbers of PEs of all the steps.
+    :ivar processors: the largest number of PEs in one step.
     """
 
     def __init__(self) -> None:
@@ -104,7 +112,14 @@ class PRAM(ABC):
 
     def array(self, values: Sequence[Any] | np.ndarray, dtype: Any = None,
               name: str | None = None) -> PramArray:
-        """Create a shared array initialized with ``values``."""
+        """Create a shared array.
+
+        :param values: its values, which are copied.
+        :param dtype: the NumPy type of the cells; by default, the type that NumPy
+            chooses, but ``float32`` instead of ``float64``.
+        :param name: its name, in the messages; by default ``t0``, ``t1``...
+        :raises ValueError: if ``values`` does not have exactly one dimension.
+        """
         data = np.array(values, dtype=dtype)
         if data.ndim != 1:
             raise ValueError("the PRAM memory only contains one-dimensional arrays")
@@ -133,18 +148,24 @@ class PRAM(ABC):
     def parallel_for(self, nb_pe: int, step: Step, *arguments: Any) -> None:
         """One synchronous step: the PEs ``0..nb_pe-1`` run ``step(pe, *arguments)``.
 
-        The arguments are numbers and shared arrays. An array can be passed only
-        once. If several PEs write to the same cell, one of the written values
-        wins, unless the machine decides otherwise (an option of the simulator).
+        If several PEs write to the same cell, one of the written values wins, unless
+        the machine decides otherwise (an option of the simulator).
 
-        :raises TypeError: if ``step`` is not an instruction (see
-            ``unipram.instruction.parse``), or if an argument is not valid.
+        :param nb_pe: the number of PEs.
+        :param step: the instruction.
+        :param arguments: numbers and shared arrays; an array can be passed only once.
+        :raises TypeError: if ``step`` does not follow the rules of an instruction, or if
+            an argument is neither a number nor a shared array.
+        :raises ValueError: if the number of PEs is negative, or if an array is passed
+            twice or belongs to another machine.
         :raises AccessViolation: if the machine checks the accesses and the step does
             not respect its model.
         """
         if nb_pe < 0:
             raise ValueError("the number of PEs cannot be negative")
-        self._check_arguments(self._instruction(step), arguments)
+        instruction = self._instruction(step)
+        self._check_outside(instruction, captured(step))
+        self._check_arguments(instruction, arguments)
         self.steps += 1
         self.work += nb_pe
         self.processors = max(self.processors, nb_pe)
@@ -176,6 +197,13 @@ class PRAM(ABC):
         if step not in self._instructions:
             self._instructions[step] = parse(step)
         return self._instructions[step]
+
+    def _check_outside(self, instruction: Instruction, values: Mapping[str, Any]) -> None:
+        for name in instruction.outside:
+            if isinstance(values.get(name), _CONTAINERS):
+                raise TypeError(f"{instruction.name}(): {name} is an array, a list or a "
+                                "dictionary defined outside; pass a shared array as an "
+                                "argument instead")
 
     def _check_arguments(self, instruction: Instruction, arguments: tuple[Any, ...]) -> None:
         name, expected = instruction.name, len(instruction.parameters) - 1

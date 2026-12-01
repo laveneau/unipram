@@ -40,5 +40,6 @@ def test_everything_else_is_imported_without_unigpu(without_unigpu):
 @pytest.mark.parametrize("build", [lambda: unipram.GpuPRAM("sim"), machine_factories("sim")["gpu"]],
                          ids=["GpuPRAM", "machine_factories"])
 def test_the_gpu_machine_says_what_to_install(without_unigpu, build):
-    with pytest.raises(ImportError, match=r'pip install "unipram\[gpu\]"'):
+    with pytest.raises(ImportError, match="GpuPRAM uses another package, unigpu: "
+                                          "python -m pip install unigpu .*machines/#gpu"):
         build()

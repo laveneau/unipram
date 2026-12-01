@@ -18,6 +18,12 @@ class Model:
     A model is a plain value: the simulator does not know any particular model. New
     ones can be added without any other change, for example
     ``Model("ERCW", concurrent_reads=False, concurrent_writes=True)``.
+
+    The usual models are ``Model.EREW``, ``Model.CREW`` and ``Model.CRCW``.
+
+    :ivar name: its name, in the error messages.
+    :ivar concurrent_reads: can several PEs read the same cell?
+    :ivar concurrent_writes: can several PEs write to the same cell?
     """
 
     name: str
@@ -45,10 +51,12 @@ Model.CRCW = Model("CRCW", concurrent_reads=True, concurrent_writes=True)
 class AccessViolation(RuntimeError):
     """Raised when a step does not respect the model.
 
+    :param message: the error message.
     :param culprits: the PEs that caused it.
+    :ivar culprits: these PEs, sorted; sometimes only the first ones, if there are many.
+    :ivar line: in the PRAM language, the faulty line; otherwise ``None``.
     """
 
-    #: in the PRAM language, the faulty line
     line: SourceLine | None = None
 
     def __init__(self, message: str, culprits: Iterable[Any] = ()) -> None:

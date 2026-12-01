@@ -5,7 +5,7 @@ import functools
 import pytest
 
 from unipram import SimulatedPRAM
-from unipram.instruction import parse
+from unipram.instruction import captured, parse
 
 TABLE = [0]
 COUNT = 0
@@ -16,7 +16,7 @@ def valid(pe, x, y, limit):
     total = 0
     for i in range(limit):
         total += x[i]
-    first, second = total, TABLE[0]
+    first, second = total, COUNT
     y[pe], x[pe] = first, second
 
 
@@ -99,6 +99,40 @@ exec("def step(pe, t):\n    t[pe] = 1\n", WITHOUT_SOURCE)
 
 UNREADABLE = [
     1, lambda pe, t: None]
+
+
+def uses_outside_names(pe, size):
+    """``size`` and ``TABLE`` are also an attribute and a local variable."""
+    half = size.size // 2
+    values = max(TABLE for TABLE in range(half))
+    size[pe] = COUNT + values
+
+
+def uses_a_name_twice(pe, t):
+    """``TABLE`` is the variable of one expression, then the outside list."""
+    t[pe] = max(TABLE for TABLE in range(3)) + max(TABLE[i] + COUNT for i in range(1))
+
+
+def make_closures():
+    def both(pe, t):
+        t[pe] = known + unknown
+
+    known = 3
+    if known > 3:
+        unknown = 4
+    return both
+
+
+def test_the_names_that_come_from_outside():
+    assert parse(uses_outside_names).outside == ("COUNT", "max", "range")
+    assert parse(make_closures()).outside == ("known", "unknown")
+    assert parse(uses_a_name_twice).outside == ("COUNT", "TABLE", "max", "range")
+
+
+def test_the_values_of_the_outside_variables():
+    assert captured(valid) == {"COUNT": COUNT}
+    assert captured(uses_a_name_twice) == {"COUNT": COUNT, "TABLE": TABLE}
+    assert captured(make_closures()) == {"known": 3}  # unknown has no value yet
 
 
 def test_a_valid_instruction():

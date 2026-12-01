@@ -46,9 +46,8 @@ class SimulatedPRAM(PRAM):
 
     :param model: the concurrency model to respect.
     :param writes: decides the value when several PEs write to the same cell.
-    :param observers: told about each step (see ``unipram.observers``).
-
-    The measures are in ``statistics``.
+    :param observers: told about each step, like ``TraceRecorder()``.
+    :ivar statistics: the measures of the steps (a ``StepStatistics``).
     """
 
     def __init__(self, model: Model = Model.CREW, writes: WritePolicy | None = None,

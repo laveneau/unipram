@@ -37,6 +37,8 @@ Source = "https://github.com/laveneau/unipram"
 Issues = "https://github.com/laveneau/unipram/issues"
 
 [project.optional-dependencies]
+# The five GPU options keep the commands of unipram 0.1 working. The documentation
+# installs unigpu directly: it is another project, with its own options.
 gpu = ["unigpu>=0.3"]
 metal = ["unigpu[metal]>=0.3"]
 cuda = ["unigpu[cuda]>=0.3"]

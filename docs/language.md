@@ -20,10 +20,10 @@ def scan(Y, op):
         jump *= 2
 ```
 
-Run it in EREW, with an array and an operation:
+Run it with an array and an operation. The default model is EREW:
 
 ```bash
-unipram scan.pram "[3, 9, 4, 1]" + --model EREW
+unipram scan.pram "[3, 9, 4, 1]" +
 ```
 
 ```text
@@ -34,11 +34,11 @@ costs: 13 steps, work 22, at most 3 PEs
 
 If the `unipram` command is not found, use `python -m unipram`. With `--trace`,
 each step is displayed; with `--step`, there is also a pause after each one.
-`--stats` measures the concurrency.
-`unipram --help` gives all the options.
+`--stats` measures the concurrency, and `--model` chooses another model (`CREW` or
+`CRCW`). `unipram --help` gives all the options.
 
 In Python, the algorithm is read from a file, with `Algorithm.read("scan.pram")`,
-or from a string:
+or from a string. Here too, the model is EREW unless you give `model=...`:
 
 ```python
 from unipram import Algorithm, Model
@@ -313,17 +313,18 @@ The rest of Python is refused, with the line number: lists, `print`, `import`,
 is nothing to set, and the results, the costs and the checks do not change. The
 compiled code uses only one core of the processor.
 
-For example, here are the times of two algorithms on a MacBook Pro M5 Max. The
-first run compiles the code and the second one uses it again, in the same program.
-The times will be different on another machine: measure your own.
+For example, here are the times and the memory of two algorithms on a MacBook Pro
+M5 Max. Each line is measured in its own program. The first run compiles the code,
+and the second one uses it again. The times will be different on another machine:
+measure your own.
 
 | Algorithm | PEs at most | First run | Second run | Memory |
 |---|---:|---:|---:|---:|
-| maximum with n² PEs (consistent CRCW), n = 1,024 | 2²⁰ | 0.98 s | 0.01 s | 0.1 GB |
-| the same, n = 8,192 | 2²⁶ | 0.88 s | 0.31 s | 0.3 GB |
-| the same, n = 32,768 | 2³⁰ | 5.4 s | 4.3 s | 2.6 GB |
-| SCAN (EREW), n = 2²⁰ | nearly 2²⁰ | 0.91 s | 0.17 s | 0.3 GB |
-| the same, n = 2²⁴ | nearly 2²⁴ | 4.5 s | 3.3 s | 2.7 GB |
+| maximum with n² PEs (consistent CRCW), n = 1,024 | 2²⁰ | 0.9 s | 0.01 s | 0.1 GB |
+| the same, n = 8,192 | 2²⁶ | 0.8 s | 0.3 s | 0.3 GB |
+| the same, n = 32,768 | 2³⁰ | 5.3 s | 4.4 s | 2.4 GB |
+| SCAN (EREW), n = 2²⁰ | nearly 2²⁰ | 1.5 s | 0.2 s | 0.2 GB |
+| the same, n = 2²⁴ | nearly 2²⁴ | 4.2 s | 3.3 s | 1.9 GB |
 
 `unipram` also interprets the instructions that numba cannot execute exactly like
 Python. This is much slower. It happens:
@@ -341,7 +342,8 @@ Python. This is much slower. It happens:
 ## Limits
 
 A mistake in an algorithm must not block the computer or fill its memory. Beyond
-these limits, `unipram` stops with a message and the line number:
+these limits, `unipram` stops with a message. It also gives the line number, or the
+name of the parameter if one of the arguments is refused:
 
 | What | Limit |
 |---|---:|

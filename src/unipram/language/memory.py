@@ -363,7 +363,7 @@ class Names(ABC):
         return True
 
     def assign_all(self, name: str, chunks: Iterable[tuple[np.ndarray, np.ndarray]]) -> None:
-        """Like :meth:`assign`, with integers, for many PEs.
+        """Like ``assign``, with integers, for many PEs.
 
         :param chunks: positions, and the value for each of them.
         """
@@ -373,7 +373,7 @@ class Names(ABC):
 
     @abstractmethod
     def forget(self, names: Iterable[str]) -> None:
-        """Remember that these names were private, for :meth:`missing`."""
+        """Remember that these names were private, for ``missing``."""
 
     def operands(self, names: Iterable[str], written: str | None) -> dict[str, Operand]:
         """What these names refer to, for compiled code.

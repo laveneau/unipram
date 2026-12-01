@@ -12,9 +12,14 @@
 ## Install
 
 ```bash
-python -m pip install unipram            # everything except the GPU (needs NumPy and numba)
-python -m pip install "unipram[metal]"   # with a GPU: metal, cuda, cuda13 or opencl
+python -m pip install unipram
 ```
+
+You need Python 3.12 or later. NumPy and numba are installed too. No GPU, driver
+or SDK is needed. Only the optional `GpuPRAM` machine uses another package,
+[unigpu](https://pypi.org/project/unigpu/): see
+[how to install it](https://laveneau.github.io/unipram/machines/#gpu), and which
+driver your GPU needs.
 
 ## The language
 
@@ -33,14 +38,19 @@ def scan(Y, op):
 Save it as `scan.pram`, then run it:
 
 ```bash
-unipram scan.pram "[3, 9, 4, 1]" + --model EREW          # or python -m unipram ...
-unipram scan.pram "[3, 9, 4, 1]" + --model EREW --step   # shows each step, then pauses
+unipram scan.pram "[3, 9, 4, 1]" +           # or python -m unipram ...
+unipram scan.pram "[3, 9, 4, 1]" + --trace   # shows each step
+unipram scan.pram "[3, 9, 4, 1]" + --step    # the same, with a pause after each one
+unipram scan.pram "[3, 9, 4, 1]" + --model CRCW --stats   # which model is enough?
 ```
 
 Each assignment and each test is one step, executed by all active processors
-together. Large runs are compiled with [numba](https://numba.pydata.org), with
-the same checks and results. In Python, use `Algorithm.read("scan.pram").run(values, operation)`, or
-give the text to `Algorithm(...)`.
+together. The model is EREW, unless you choose another one. Large runs are
+compiled with [numba](https://numba.pydata.org), with the same checks and
+results.
+
+In Python, use `Algorithm.read("scan.pram").run(values, operation)`, or give the
+text to `Algorithm(...)`.
 
 ## Plain Python
 
@@ -86,8 +96,9 @@ maximum(SimulatedPRAM(Model.EREW), [3, 9, 4, 1])
 
 Only the simulator checks the accesses: debug there first. An instruction must
 be a plain function, defined with `def` in a file or a notebook. It takes the
-number of its processor, then numbers and shared arrays, and writes only to
-these arrays and its local variables. Every machine refuses anything else.
+number of its processor, then numbers and shared arrays. It writes only to
+these arrays and its local variables, and uses no outside array, list or
+dictionary. Every machine checks these rules before it runs the step.
 
 ### See every step
 
@@ -107,8 +118,9 @@ after the step. Changed cells are in brackets, and large data are shortened.
 - **Another model:** `Model("ERCW", concurrent_reads=False, concurrent_writes=True)`.
 - **Another rule for concurrent writes:** a subclass of `WritePolicy`, like
   `ArbitraryWrite`, `ConsistentWrite` and `MergeWrite(operator)`.
-- **Another measure:** a subclass of `StepObserver`, given to the simulator.
-- **Another machine:** a subclass of `PRAM`.
+- **Another measure:** a subclass of `LanguageObserver` for the language, or of
+  `StepObserver` for `SimulatedPRAM`.
+- **Another machine** for Python programs: a subclass of `PRAM`.
 
 To raise an error when the written values are incompatible, a `WritePolicy`
 raises `WriteConflict`.

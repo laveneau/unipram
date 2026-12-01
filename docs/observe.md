@@ -1,5 +1,8 @@
 # Measure and observe
 
+This page is about [Python programs](program.md). For the PRAM language, see
+[its own page](language.md).
+
 ## The costs
 
 All the machines count:

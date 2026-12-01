@@ -16,7 +16,10 @@ class StepPrinter(LanguageObserver):
     """Show each step: the line, the accesses of the PEs and the shared arrays.
 
     :param say: shows one line.
-    :param pause: called after each successful step; ``False``: no more pauses.
+    :param pause: called after each successful step, for example ``wait_for_enter``;
+        ``False``: no more pauses.
+    :param max_cells: the largest number of cells shown for an array.
+    :param max_pe: the largest number of PEs shown for a step.
     """
 
     def __init__(self, say: Callable[[str], None] = print,

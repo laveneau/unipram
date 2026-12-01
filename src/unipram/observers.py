@@ -22,7 +22,13 @@ __all__ = ["Failure", "FailureRecorder", "StepObserver", "StepRecord", "StepStat
 
 @dataclass(frozen=True)
 class Failure:
-    """The place of an error, and the PEs that caused it."""
+    """The place of an error, and the PEs that caused it.
+
+    :ivar step: the number of the step, from 1.
+    :ivar instruction: the name of the instruction.
+    :ivar culprits: the PEs that caused the error; empty if the write policy
+        itself failed.
+    """
 
     step: int
     instruction: str
@@ -64,17 +70,27 @@ class StepStatistics(Statistics, StepObserver):
 
 @dataclass
 class StepRecord:
-    """A step, with the arrays before and after it (by their name in the trace)."""
+    """A step, with the arrays before and after it.
+
+    :ivar log: the accesses of the step.
+    :ivar labels: the name of each array in the trace.
+    :ivar before: the content of each array before the step, by name.
+    :ivar after: the same after the step; ``None`` if the step failed.
+    :ivar culprits: the PEs that caused the error, if there is one.
+    """
 
     log: StepLog
     labels: Mapping[PramArray, str]
     before: dict[str, np.ndarray]
-    after: dict[str, np.ndarray] | None = None  # None: the step failed
+    after: dict[str, np.ndarray] | None = None
     culprits: tuple[int, ...] = ()
 
 
 class TraceRecorder(StepObserver):
-    """Keep a copy of the arrays before and after each step, even if it fails."""
+    """Keep a copy of the arrays before and after each step, even if it fails.
+
+    :ivar records: one ``StepRecord`` per step, for ``TraceView.show``.
+    """
 
     def __init__(self) -> None:
         self.records: list[StepRecord] = []
@@ -103,7 +119,10 @@ class TraceRecorder(StepObserver):
 # ---- errors --------------------------------------------------------------------------------
 
 class FailureRecorder(StepObserver):
-    """Keep the place of the error, if there is one."""
+    """Keep the place of the error, if there is one.
+
+    :ivar failure: the error; ``None`` as long as there is none.
+    """
 
     def __init__(self) -> None:
         self.failure: Failure | None = None

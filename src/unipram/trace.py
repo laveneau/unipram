@@ -41,7 +41,15 @@ class NoTrace(Viewer):
 
 
 class TraceView(Viewer):
-    """Show steps as text; ``pause`` says whether to keep pausing."""
+    """Show steps as text.
+
+    :param say: shows one line, for example ``print``.
+    :param pause: called between two steps, for example ``wait_for_enter``; ``False``:
+        no more pauses.
+    :param max_cells: the largest number of cells shown for an array.
+    :param max_pe: the largest number of PEs shown for a step, and of reads or writes
+        shown for a PE.
+    """
 
     def __init__(self, say: Callable[[str], None],
                  pause: Callable[[], bool] = lambda: False,

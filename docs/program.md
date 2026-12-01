@@ -79,7 +79,8 @@ cell and then reads it during the same step, it reads the **old** value.
 ## The rules of an instruction
 
 All the machines check these rules **before** they run the step. If a rule is not
-followed, they raise a `TypeError`.
+followed, they raise a `TypeError`, or a `ValueError` if the same array is passed
+twice.
 
 - It is a plain function, defined with `def` in a file or a notebook: not a
   `lambda`, a method, or a function decorated with `functools.wraps`. With Python
@@ -89,11 +90,14 @@ followed, they raise a `TypeError`.
 - The same array is passed only once.
 - It only writes to its local variables and to the cells of the shared arrays that
   it receives. So it does not assign to its parameters.
+- It does not use an array, a list or a dictionary defined outside: nothing would
+  check these reads. Pass a shared array as an argument instead.
 - It does not contain a function, a class or a `lambda`.
 
-It can read an outside variable, unless it is an array, and call a function. This
-function must use only its parameters and constants, and must change nothing other
-than its local variables: its code is **not** checked.
+It can read an outside number and call a function. This function must use only its
+parameters and constants, and must change nothing other than its local variables:
+its code is **not** checked. Do not read an array through an object or a module
+either (`data.table[pe]`): this is **not** checked.
 
 ```python
 BONUS = 5

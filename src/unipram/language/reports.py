@@ -16,21 +16,29 @@ __all__ = ["LanguageObserver", "StepReport"]
 class StepReport:
     """What a step did.
 
-    The reads are those of the shared memory. The writes are those of the whole memory,
-    even private.
+    In these dictionaries, ``str(cell)`` is the name of a variable or of a cell:
+    ``n`` or ``T[0]``. A PE is identified by its number, or by its tuple of numbers in a
+    loop with ``product``. In the sequential part, its number is 0.
+
+    :ivar number: the number of the step, from 1.
+    :ivar line: the line, with its ``number`` and its ``text``.
+    :ivar processors: the numbers of the active PEs.
+    :ivar parallel: is the step in a parallel loop?
+    :ivar reads: for each PE, the cells that it read in the **shared** memory, and their
+        values.
+    :ivar writes: for each PE, the cells that it wrote, **even private ones**, and their
+        values.
+    :ivar answers: for an ``if`` or a ``while``, the answer of each PE.
+    :ivar changes: for each written cell, its values before and after the step.
     """
 
     number: int
     line: SourceLine
     processors: tuple[PeNumber, ...]
-    #: true in a parallel loop
     parallel: bool
-    #: for each PE, the value of each cell that it read, or wrote
     reads: dict[PeNumber, dict[Cell, Any]] = field(default_factory=dict)
     writes: dict[PeNumber, dict[Cell, Any]] = field(default_factory=dict)
-    #: for an ``if`` or a ``while``: the answer of each PE
     answers: dict[PeNumber, bool] = field(default_factory=dict)
-    #: each written cell, with its values before and after the step
     changes: dict[Cell, tuple[Any, Any]] = field(default_factory=dict)
 
 

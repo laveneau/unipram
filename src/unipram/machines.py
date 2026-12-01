@@ -15,7 +15,11 @@ MachineFactory = Callable[[], PRAM]
 
 def machine_factories(device: str | None = None,
                       nb_threads: int | None = None) -> Mapping[str, MachineFactory]:
-    """One factory per machine; new ones do not change the code that uses them."""
+    """A function that creates each machine, by name: simulator, threads and gpu.
+
+    :param device: the unigpu device of ``GpuPRAM``.
+    :param nb_threads: the number of threads of ``ThreadedPRAM``.
+    """
 
     def threads() -> PRAM:
         from unipram.threaded import ThreadedPRAM

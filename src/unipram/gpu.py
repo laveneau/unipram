@@ -25,9 +25,9 @@ from unipram.synchronous import StepCache, SynchronousStep
 try:
     import unigpu as gpu
 except ModuleNotFoundError as error:
-    raise ImportError('GpuPRAM uses the unigpu package: python -m pip install "unipram[gpu]" '
-                      "(metal, cuda, cuda13 or opencl instead of gpu, depending on your GPU)"
-                      ) from error
+    raise ImportError(
+        "GpuPRAM uses another package, unigpu: python -m pip install unigpu (simulator only). "
+        "For a GPU, see https://laveneau.github.io/unipram/machines/#gpu") from error
 
 __all__ = ["GpuPRAM"]
 

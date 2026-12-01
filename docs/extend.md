@@ -1,6 +1,8 @@
 # Extend unipram
 
-You can add a model, a write policy or an observer **without changing** `unipram`.
+You can add a model, a write policy, an observer or a machine **without changing**
+`unipram`. Models and write policies also work with the PRAM language, as the
+`model` and `writes` arguments of `Algorithm.run`.
 
 ## A model
 
@@ -52,10 +54,13 @@ except AccessViolation as violation:
 step 2, cell T[0]: 3 values for one cell
 ```
 
+In the language, with your own policy, concurrent writes are interpreted, which is
+slower for large sizes.
+
 ## An observer
 
-An observer is a subclass of `StepObserver`. It only overrides the methods it
-needs. This one counts the reads:
+For a Python program, an observer is a subclass of `StepObserver`. It only
+overrides the methods it needs. This one counts the reads:
 
 ```python
 from unipram import StepObserver
@@ -83,12 +88,46 @@ print(counter.reads)
 3
 ```
 
+For the PRAM language, an observer is a subclass of `LanguageObserver`. Its
+`step_finished` method receives a [StepReport](reference.md). This one finds the
+line that uses the most PEs:
+
+```python
+from unipram import Algorithm, LanguageObserver
+
+
+class WidestStep(LanguageObserver):
+    def __init__(self):
+        self.processors = 0
+        self.line = None
+
+    def step_finished(self, report):
+        if len(report.processors) > self.processors:
+            self.processors = len(report.processors)
+            self.line = report.line
+
+
+double = Algorithm("""
+def double(T):
+    n = len(T)
+    for i in range(n) IN PARALLEL:
+        T[i] = 2 * T[i]
+""")
+widest = WidestStep()
+double.run([3, 1, 4], observers=[widest])
+print(widest.processors, "PEs,", widest.line)
+```
+
+```text
+3 PEs, line 5
+```
+
 ## A machine
 
-A machine is a subclass of `PRAM`. It implements three methods: `_allocate`,
-`_read` and `_execute`. The `PRAM` class checks the instructions and their
-arguments, then counts the costs. It calls `_execute` only if there is at least one
-PE.
+A machine runs Python programs, not the PRAM language. It is a subclass of `PRAM`.
+It implements three methods: `_allocate`, `_read` and `_execute`. The `PRAM` class
+checks the instructions and their arguments, then counts the costs. It calls
+`_execute` only if there is at least one PE.
 
 A new machine must be able to replace the others. To check this, add it to
 `MACHINES` in `tests/conftest.py`: all the shared tests will also run on it.

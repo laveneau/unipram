@@ -133,7 +133,7 @@ class Cells(ABC):
 class ListCells(Cells):
     """A Python list: accepts all values.
 
-    After a failure, :meth:`typed` waits for as many changes as there are cells before
+    After a failure, ``typed`` waits for as many changes as there are cells before
     it tries again: its attempts thus cost no more than the changes.
 
     :param mixed: have several types already been seen?

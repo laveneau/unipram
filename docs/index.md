@@ -8,7 +8,7 @@ Random Access Machine*). There are two ways to write an algorithm:
    checks each access and can show every step;
 2. **in Python**, with one function per step, to run it on threads or a GPU too.
 
-The rest of this page presents the second way. It uses three machines:
+The second way uses one of these machines:
 
 | Machine | What it does |
 |---|---|
@@ -27,8 +27,11 @@ You need Python 3.12 or later.
 python -m pip install unipram
 ```
 
-This command installs `unipram`, NumPy and numba. It is enough for the simulator
-and the threads. For a GPU, see [Threads and GPU](machines.md#gpu).
+This command also installs NumPy and numba. It is enough for the PRAM language, the
+simulator and the threads. You need **no GPU, no driver and no SDK**.
+
+Only `GpuPRAM` needs another package, unigpu, and often a recent GPU driver: see
+[Threads and GPU](machines.md#gpu).
 
 ## A first Python example
 
@@ -72,3 +75,8 @@ The program does not depend on the machine: `maximum` also works with
 2. [Write a Python program](program.md): the rules of an instruction.
 3. [Check and debug](check.md): the models and the error messages.
 4. [Measure and observe](observe.md): the costs, and how to see each step.
+5. [Threads and GPU](machines.md): the other machines, and what to install for a GPU.
+6. [Extend unipram](extend.md): your own models, write policies and observers.
+
+Pages 2 to 5 are about Python programs. The page about the language is complete by
+itself.

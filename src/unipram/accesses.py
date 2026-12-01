@@ -26,7 +26,11 @@ class Location(Hashable, Protocol):
 
 @dataclass(frozen=True, slots=True)
 class Cell:
-    """A cell of the shared memory."""
+    """A cell of the shared memory; ``str(cell)`` is ``T[0]``, for example.
+
+    :ivar array: its array.
+    :ivar index: its position in the array, from 0.
+    """
 
     array: PramArray
     index: int
@@ -40,7 +44,12 @@ class Cell:
 
 
 class Access(NamedTuple):
-    """One PE reads or writes one cell."""
+    """One PE reads or writes one cell.
+
+    :ivar pe: the number of the PE.
+    :ivar cell: the cell.
+    :ivar value: the value read or written.
+    """
 
     pe: int
     cell: Cell
@@ -49,7 +58,14 @@ class Access(NamedTuple):
 
 @dataclass
 class StepLog:
-    """A step, and the accesses of its PEs, in the order in which the simulator runs them."""
+    """A step, and the accesses of its PEs, in the order in which the simulator runs them.
+
+    :ivar number: the number of the step, from 1.
+    :ivar instruction: the name of the instruction.
+    :ivar processors: the number of PEs.
+    :ivar reads: one ``Access`` per read.
+    :ivar writes: one ``Access`` per write.
+    """
 
     number: int
     instruction: str

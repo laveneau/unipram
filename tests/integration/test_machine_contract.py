@@ -72,6 +72,55 @@ def write_outside(pe, t):
     TABLE[0] = t[pe]
 
 
+OUTSIDE: object = None  # replaced by the tests
+
+
+def read_outside(pe, t):
+    t[pe] = OUTSIDE[pe]
+
+
+def read_outside_in_an_expression(pe, t):
+    t[pe] = sum(OUTSIDE[i] for i in range(2))
+
+
+def outside_is_also_an_attribute(pe, t):
+    t[pe] = t.size
+
+
+def make_reader(array):
+    def read_closure(pe, t):
+        t[pe] = array[pe]
+
+    return read_closure
+
+
+@pytest.mark.parametrize("step", [read_outside, read_outside_in_an_expression])
+@pytest.mark.parametrize("outside", [np.array([1, 2]), [1, 2], {0: 1, 1: 2}, bytearray(2)],
+                         ids=lambda outside: type(outside).__name__)
+def test_the_reads_of_an_outside_array_would_not_be_checked(machine, monkeypatch, outside,
+                                                            step):
+    t = machine.zeros(2)
+    monkeypatch.setitem(globals(), "OUTSIDE", outside)
+    with pytest.raises(TypeError, match=r"\(\): OUTSIDE is an array, a list or a dictionary "
+                                        "defined outside; pass a shared array"):
+        machine.parallel_for(2, step, t)
+    assert (machine.steps, machine.read(t).tolist()) == (0, [0, 0])
+
+
+def test_a_shared_array_must_also_be_an_argument(machine):
+    t, other = machine.zeros(2), machine.array([5, 6])
+    with pytest.raises(TypeError, match=r"^read_closure\(\): array is an array"):
+        machine.parallel_for(2, make_reader(other), t)
+    assert machine.steps == 0
+
+
+def test_an_outside_array_with_the_name_of_an_attribute(machine, monkeypatch):
+    monkeypatch.setitem(globals(), "size", [1, 2])
+    t = machine.zeros(2)
+    machine.parallel_for(2, outside_is_also_an_attribute, t)
+    assert machine.read(t).tolist() == [2, 2]
+
+
 @pytest.mark.parametrize("size", SIZES)
 def test_reads_see_the_start_of_the_step(machine, size):
     values = np.arange(size, dtype=np.int32)
@@ -194,6 +243,20 @@ def slow(value):
 
 def fail_first(pe, t):
     t[pe] = slow(1) if pe > 0 else t[t.size]
+
+
+def add_outside_in_an_expression(pe, t):
+    t[pe] = t[pe] + sum(OUTSIDE for _ in range(2))
+
+
+@pytest.mark.filterwarnings("ignore:The GIL is enabled")
+def test_a_variable_in_an_expression_may_change_too(monkeypatch):
+    with ThreadedPRAM(2) as machine:
+        t = machine.zeros(3)
+        for value in (1, 10):
+            monkeypatch.setitem(globals(), "OUTSIDE", value)
+            machine.parallel_for(3, add_outside_in_an_expression, t)
+        assert machine.read(t).tolist() == [22, 22, 22]
 
 
 @pytest.mark.filterwarnings("ignore:The GIL is enabled")

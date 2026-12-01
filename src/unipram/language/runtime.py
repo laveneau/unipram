@@ -38,7 +38,12 @@ MANY = 256
 
 @dataclass
 class Costs:
-    """The costs: steps, work, and the largest number of active PEs in one step."""
+    """The costs of a run; ``str(costs)`` summarises them.
+
+    :ivar steps: the number of steps, which is the parallel time.
+    :ivar work: the sum of the numbers of active PEs of all the steps.
+    :ivar processors: the largest number of active PEs in one step.
+    """
 
     steps: int = 0
     work: int = 0
